@@ -155,7 +155,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _stopSessionWatcher();
     // 현재 기기가 최신 세션을 점유 중이었다면 Firestore의 activeSessionId도 비워줌
     final loggingOutUser = ud;
-    if (loggingOutUser != null &&
+    if (!showExpiredMessage &&          // 만료로 쫓겨난 경우에는 저장하지 않음
+        loggingOutUser != null &&
         loggingOutUser.activeSessionId == UserManager.currentSessionId) {
       loggingOutUser.activeSessionId = null;
       UserManager.save(loggingOutUser);
