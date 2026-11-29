@@ -187,6 +187,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+        scaffoldMessengerKey: _scaffoldMessengerKey,//ai를 통해 버그 찾아냄
         title: '우리가 만든 앱',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
