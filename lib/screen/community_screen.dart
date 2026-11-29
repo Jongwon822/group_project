@@ -1,0 +1,781 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:intl/intl.dart';
+import 'package:group_project/data/user_data.dart';
+import 'package:group_project/data/community.dart';
+
+// 커뮤니티 화면 3개: 글 목록(하단 탭), 글 상세(본문, 좋아요, 댓글), 글쓰기/수정
+// 상세 화면과 글쓰기 화면은 이 파일 안에서만 쓰므로 private(_)으로 둠
+
+// ---------------- 공통 함수 ----------------
+
+// 작성 시각을 '방금 전', 'n분 전', 'n시간 전', 'n/m' 형식으로 표시
+String _timeLabel(DateTime time) {
+  final Duration diff = DateTime.now().difference(time);
+  if (diff.inMinutes < 1) return '방금 전';
+  if (diff.inHours < 1) return '${diff.inMinutes}분 전';
+  if (diff.inDays < 1) return '${diff.inHours}시간 전';
+  return DateFormat('MM/dd').format(time);
+}
+
+// 화면 아래에 안내 메시지 띄우기
+void _showSnackBar(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(message)),
+  );
+}
+
+// 삭제, 신고 전에 확인 창 띄우기 (확인 버튼을 누르면 true)
+Future<bool> _confirm(
+    BuildContext context, String title, String message, String okLabel) async {
+  final bool? ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('취소'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(okLabel, style: const TextStyle(color: Colors.red)),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+// 카테고리를 보여 주는 작은 회색 라벨
+Widget _categoryTag(String category) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: Colors.grey.shade100,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      category,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: Colors.grey.shade700,
+      ),
+    ),
+  );
+}
+
+// ---------------- 커뮤니티 메인 (글 목록) ----------------
+
+class CommunityScreen extends StatefulWidget {
+  final UserData ud;
+
+  const CommunityScreen({super.key, required this.ud});
+
+  @override
+  State<CommunityScreen> createState() => _CommunityScreenState();
+}
+
+class _CommunityScreenState extends State<CommunityScreen> {
+  static const String _allTab = '전체';
+  static const String _myTab = '내 글';
+
+  // 상단 탭: 전체 + 카테고리들 + 내 글
+  static const List<String> _tabs = [_allTab, ...communityCategories, _myTab];
+  int _tabIndex = 0;
+
+  // build 안에서 만들면 화면이 다시 그려질 때마다 Firestore 연결이 새로 생기므로 한 번만 만든다
+  late final Stream<List<Post>> _postsStream = CommunityManager.postsStream();
+
+  // 선택한 탭에 맞는 글만 남기기 (Firestore 복합 색인 없이 화면에서 필터)
+  List<Post> _filter(List<Post> posts) {
+    final String tab = _tabs[_tabIndex];
+    if (tab == _allTab) return posts;
+    if (tab == _myTab) {
+      return posts.where((p) => p.isMine(widget.ud.id)).toList();
+    }
+    return posts.where((p) => p.category == tab).toList();
+  }
+
+  // 글쓰기 화면으로 이동 (카테고리 탭에 있으면 그 카테고리를 기본으로 선택)
+  void _openWriteScreen() {
+    final String tab = _tabs[_tabIndex];
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _PostWriteScreen(
+          ud: widget.ud,
+          initialCategory: communityCategories.contains(tab) ? tab : null,
+        ),
+      ),
+    );
+  }
+
+  // 글 상세 화면으로 이동
+  void _openDetail(Post post) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _PostDetailScreen(ud: widget.ud, postId: post.id),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: _tabs.length,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text(
+            '커뮤니티',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+          ),
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          scrolledUnderElevation: 0,
+        ),
+        body: Column(
+          children: [
+            _buildTabBar(),
+            Expanded(
+              child: StreamBuilder<List<Post>>(
+                stream: _postsStream,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return _buildMessage('글을 불러오지 못했습니다.');
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final List<Post> posts = _filter(snapshot.data!);
+                  if (posts.isEmpty) {
+                    return _buildMessage(_tabs[_tabIndex] == _myTab
+                        ? '아직 작성한 글이 없습니다.'
+                        : '아직 글이 없습니다. 첫 글을 남겨 보세요.');
+                  }
+                  return ListView.separated(
+                    // 아래 여백: 글쓰기 버튼에 마지막 글이 가리지 않도록
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                    itemCount: posts.length,
+                    separatorBuilder: (context, index) =>
+                    const SizedBox(height: 10),
+                    itemBuilder: (context, index) =>
+                        _buildPostCard(posts[index]),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        floatingActionButton: FloatingActionButton(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          shape: const CircleBorder(),
+          onPressed: _openWriteScreen,
+          child: const Icon(Icons.edit),
+        ),
+      ),
+    );
+  }
+
+  // 홈 화면과 같은 모양의 둥근 탭바
+  Widget _buildTabBar() {
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, bottom: 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TabBar(
+          isScrollable: true,
+          dividerColor: Colors.transparent,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.black,
+          labelStyle: const TextStyle(fontWeight: FontWeight.bold),
+          splashFactory: NoSplash.splashFactory,
+          indicator: BoxDecoration(
+            borderRadius: BorderRadius.circular(30),
+            color: Colors.black,
+          ),
+          indicatorSize: TabBarIndicatorSize.tab,
+          padding: EdgeInsets.zero,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
+          tabAlignment: TabAlignment.start,
+          onTap: (index) => setState(() => _tabIndex = index),
+          tabs: _tabs.map((tab) => Tab(text: tab)).toList(),
+        ),
+      ),
+    );
+  }
+
+  // 목록이 비었거나 에러일 때 가운데에 보여 줄 안내 문구
+  Widget _buildMessage(String message) {
+    return Center(
+      child: Text(message, style: const TextStyle(color: Colors.grey)),
+    );
+  }
+
+  // 게시글 카드 1개
+  Widget _buildPostCard(Post post) {
+    final bool liked = post.isLikedBy(widget.ud.id);
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.grey.shade200, width: 1.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openDetail(post),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _categoryTag(post.category),
+              const SizedBox(height: 8),
+              Text(
+                post.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                post.content,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${post.authorName} · ${_timeLabel(post.createdAt)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                  ),
+                  Icon(
+                    liked ? Icons.favorite : Icons.favorite_border,
+                    size: 16,
+                    color: liked ? Colors.red : Colors.grey,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${post.likeCount}',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                  const SizedBox(width: 12),
+                  const Icon(Icons.chat_bubble_outline,
+                      size: 16, color: Colors.grey),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${post.commentCount}',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- 글 상세 (본문, 좋아요, 댓글) ----------------
+
+class _PostDetailScreen extends StatefulWidget {
+  final UserData ud;
+  final String postId;
+
+  const _PostDetailScreen({required this.ud, required this.postId});
+
+  @override
+  State<_PostDetailScreen> createState() => _PostDetailScreenState();
+}
+
+class _PostDetailScreenState extends State<_PostDetailScreen> {
+  final TextEditingController _commentController = TextEditingController();
+  bool _sending = false; // 댓글 전송 중 중복 클릭 방지
+
+  // 목록 화면과 같은 이유로 스트림은 한 번만 만든다
+  late final Stream<Post?> _postStream =
+  CommunityManager.postStream(widget.postId);
+  late final Stream<List<Comment>> _commentsStream =
+  CommunityManager.commentsStream(widget.postId);
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  // 좋아요 누르기 / 취소
+  Future<void> _toggleLike(Post post) async {
+    try {
+      await CommunityManager.toggleLike(post, widget.ud);
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, '좋아요를 처리하지 못했습니다.');
+    }
+  }
+
+  // 글 수정 화면으로 이동 (수정 내용은 스트림으로 자동 반영됨)
+  void _editPost(Post post) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _PostWriteScreen(ud: widget.ud, editing: post),
+      ),
+    );
+  }
+
+  // 글 삭제 (댓글까지 함께 삭제한 뒤 목록으로 돌아감)
+  Future<void> _deletePost(Post post) async {
+    final bool ok =
+    await _confirm(context, '글 삭제', '글과 댓글이 모두 삭제됩니다. 삭제할까요?', '삭제');
+    if (!ok) return;
+    try {
+      await CommunityManager.deletePost(post);
+      if (!mounted) return;
+      Navigator.pop(context);
+      _showSnackBar(context, '글을 삭제했습니다.');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, '글을 삭제하지 못했습니다. 다시 시도해 주세요.');
+    }
+  }
+
+  // 신고 (신고가 hideReportCount건 쌓이면 목록에서 숨겨짐)
+  Future<void> _reportPost(Post post) async {
+    if (post.isReportedBy(widget.ud.id)) {
+      _showSnackBar(context, '이미 신고한 글입니다.');
+      return;
+    }
+    final bool ok = await _confirm(context, '글 신고',
+        '신고가 $hideReportCount건 쌓이면 글이 숨겨집니다. 신고할까요?', '신고');
+    if (!ok) return;
+    try {
+      await CommunityManager.report(post, widget.ud);
+      if (!mounted) return;
+      _showSnackBar(context, '신고가 접수되었습니다.');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, '신고하지 못했습니다. 다시 시도해 주세요.');
+    }
+  }
+
+  // 댓글 등록
+  Future<void> _sendComment(Post post) async {
+    final String text = _commentController.text.trim();
+    if (text.isEmpty) return;
+    setState(() => _sending = true);
+    try {
+      await CommunityManager.addComment(post, widget.ud, text);
+      if (!mounted) return;
+      _commentController.clear();
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, '댓글을 등록하지 못했습니다.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  // 내 댓글 삭제
+  Future<void> _deleteComment(Post post, Comment comment) async {
+    final bool ok = await _confirm(context, '댓글 삭제', '이 댓글을 삭제할까요?', '삭제');
+    if (!ok) return;
+    try {
+      await CommunityManager.deleteComment(post, comment);
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, '댓글을 삭제하지 못했습니다.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Post?>(
+      stream: _postStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _buildMessageScaffold('글을 불러오지 못했습니다.');
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final Post? post = snapshot.data;
+        if (post == null) {
+          return _buildMessageScaffold('삭제된 글입니다.');
+        }
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              '게시글',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+            centerTitle: true,
+            backgroundColor: Colors.white,
+            scrolledUnderElevation: 0,
+            actions: [_buildMenu(post)],
+          ),
+          body: Column(
+            children: [
+              Expanded(
+                child: StreamBuilder<List<Comment>>(
+                  stream: _commentsStream,
+                  builder: (context, commentSnapshot) {
+                    final List<Comment> comments = commentSnapshot.data ?? [];
+                    return ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        _buildPostBody(post),
+                        const Divider(height: 32),
+                        Text(
+                          '댓글 ${comments.length}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 4),
+                        if (comments.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 16),
+                            child: Text(
+                              '첫 댓글을 남겨 보세요.',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          ),
+                        ...comments
+                            .map((comment) => _buildCommentTile(post, comment)),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              _buildCommentInput(post),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // 에러이거나 삭제된 글일 때 보여 줄 화면
+  Widget _buildMessageScaffold(String message) {
+    return Scaffold(
+      appBar: AppBar(backgroundColor: Colors.white, scrolledUnderElevation: 0),
+      body: Center(
+        child: Text(message, style: const TextStyle(color: Colors.grey)),
+      ),
+    );
+  }
+
+  // 오른쪽 위 ⋮ 메뉴: 내 글이면 수정/삭제, 남의 글이면 신고
+  Widget _buildMenu(Post post) {
+    final bool mine = post.isMine(widget.ud.id);
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.more_vert),
+      onSelected: (value) {
+        if (value == 'edit') _editPost(post);
+        if (value == 'delete') _deletePost(post);
+        if (value == 'report') _reportPost(post);
+      },
+      itemBuilder: (context) => mine
+          ? const [
+        PopupMenuItem(value: 'edit', child: Text('수정')),
+        PopupMenuItem(
+          value: 'delete',
+          child: Text('삭제', style: TextStyle(color: Colors.red)),
+        ),
+      ]
+          : const [
+        PopupMenuItem(value: 'report', child: Text('신고')),
+      ],
+    );
+  }
+
+  // 본문 영역: 카테고리, 제목, 작성자, 내용, 좋아요 버튼
+  Widget _buildPostBody(Post post) {
+    final bool liked = post.isLikedBy(widget.ud.id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _categoryTag(post.category),
+        const SizedBox(height: 10),
+        Text(
+          post.title,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '${post.authorName} · ${DateFormat('yyyy.MM.dd HH:mm').format(post.createdAt)}',
+          style: const TextStyle(fontSize: 13, color: Colors.grey),
+        ),
+        const SizedBox(height: 20),
+        SelectableText(
+          post.content,
+          style: const TextStyle(fontSize: 15, height: 1.6),
+        ),
+        const SizedBox(height: 20),
+        OutlinedButton.icon(
+          onPressed: () => _toggleLike(post),
+          icon: Icon(
+            liked ? Icons.favorite : Icons.favorite_border,
+            color: liked ? Colors.red : Colors.grey,
+          ),
+          label: Text(
+            '좋아요 ${post.likeCount}',
+            style: const TextStyle(color: Colors.black),
+          ),
+          style: OutlinedButton.styleFrom(
+            shape: const StadiumBorder(),
+            side: BorderSide(color: Colors.grey.shade300),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 댓글 1개 (내 댓글이면 삭제 버튼 표시, 글쓴이 댓글이면 '(작성자)' 표시)
+  Widget _buildCommentTile(Post post, Comment comment) {
+    final String name = comment.authorId == post.authorId
+        ? '${comment.authorName} (작성자)'
+        : comment.authorName;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$name · ${_timeLabel(comment.createdAt)}',
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+                const SizedBox(height: 4),
+                Text(comment.content, style: const TextStyle(fontSize: 14)),
+              ],
+            ),
+          ),
+          if (comment.isMine(widget.ud.id))
+            IconButton(
+              icon: const Icon(Icons.close, size: 18, color: Colors.grey),
+              tooltip: '댓글 삭제',
+              onPressed: () => _deleteComment(post, comment),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // 화면 아래 댓글 입력창
+  Widget _buildCommentInput(Post post) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: Colors.grey.shade200)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _commentController,
+                minLines: 1,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  hintText: '댓글을 입력하세요',
+                  border: InputBorder.none,
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.send),
+              tooltip: '댓글 등록',
+              onPressed: _sending ? null : () => _sendComment(post),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- 글쓰기 / 수정 ----------------
+
+class _PostWriteScreen extends StatefulWidget {
+  final UserData ud;
+  final Post? editing; // 값이 있으면 수정 모드
+  final String? initialCategory; // 새 글일 때 처음 선택해 둘 카테고리
+
+  const _PostWriteScreen({
+    required this.ud,
+    this.editing,
+    this.initialCategory,
+  });
+
+  @override
+  State<_PostWriteScreen> createState() => _PostWriteScreenState();
+}
+
+class _PostWriteScreenState extends State<_PostWriteScreen> {
+  late final TextEditingController _titleController =
+  TextEditingController(text: widget.editing?.title ?? '');
+  late final TextEditingController _contentController =
+  TextEditingController(text: widget.editing?.content ?? '');
+  late String _category = widget.editing?.category ??
+      widget.initialCategory ??
+      communityCategories.first;
+  bool _saving = false; // 저장 중 중복 클릭 방지
+
+  bool get _isEditing => widget.editing != null;
+
+  // 제목과 내용이 모두 있어야 저장 버튼 활성화
+  bool get _canSave =>
+      !_saving &&
+          _titleController.text.trim().isNotEmpty &&
+          _contentController.text.trim().isNotEmpty;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _contentController.dispose();
+    super.dispose();
+  }
+
+  // 새 글이면 addPost, 수정이면 updatePost 후 이전 화면으로
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final Post? editing = widget.editing;
+      if (editing == null) {
+        await CommunityManager.addPost(
+          author: widget.ud,
+          category: _category,
+          title: _titleController.text,
+          content: _contentController.text,
+        );
+      } else {
+        await CommunityManager.updatePost(
+          editing,
+          category: _category,
+          title: _titleController.text,
+          content: _contentController.text,
+        );
+      }
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showSnackBar(context, '저장하지 못했습니다. 다시 시도해 주세요.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          _isEditing ? '글 수정' : '글쓰기',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        scrolledUnderElevation: 0,
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('카테고리',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: communityCategories.map((category) {
+                  final bool selected = category == _category;
+                  return ChoiceChip(
+                    label: Text(category),
+                    selected: selected,
+                    showCheckmark: false,
+                    selectedColor: Colors.black,
+                    backgroundColor: Colors.white,
+                    labelStyle: TextStyle(
+                      color: selected ? Colors.white : Colors.black,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    shape: const StadiumBorder(),
+                    side: BorderSide(
+                      color: selected ? Colors.black : Colors.grey.shade300,
+                    ),
+                    onSelected: (_) => setState(() => _category = category),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 24),
+              const Text('제목',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _titleController,
+                maxLength: 50,
+                decoration: const InputDecoration(
+                  hintText: '제목을 입력하세요',
+                  border: OutlineInputBorder(),
+                  counterText: '', // 글자 수 표시 숨김
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 16),
+              const Text('내용',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _contentController,
+                minLines: 8,
+                maxLines: 15,
+                decoration: const InputDecoration(
+                  hintText: '면접 후기, 질문 등을 자유롭게 남겨 주세요.\n실명, 연락처 같은 개인정보는 적지 마세요.',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: Colors.black),
+                  onPressed: _canSave ? _save : null,
+                  child: _saving
+                      ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white),
+                  )
+                      : Text(_isEditing ? '수정' : '등록',
+                      style: const TextStyle(fontSize: 16)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
