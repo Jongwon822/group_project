@@ -3,10 +3,11 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/resume_database.dart';
 
 //임시데이터 넣어둠.
-//세부적인 디자인, DB연동은 나중에 함
+//세부적인 디자인은 나중에 함
 //버튼모양같은것들 형식이 다 동일해서 만약 디자인 이걸로 고정하게되면 공통 함수로 뺌
 //자소서 별 피드백 횟수도 따로 카운트해서 화면에 표시할까 고민중
 
+//저장한 자소서를 선택, 해당 자소서의 면접연습기록 확인 화면.
 class FeedbackScreen extends StatefulWidget {
   final UserData ud;
 
@@ -92,6 +93,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               ListTile(
                 title: Text(title),
                 subtitle: job == null || job.isEmpty ? null : Text(job),
+                //선택한 자소서의 ID, 로그인한 사용자 ID를 면접기록화면에 넘김.
                 onTap: () {
                   Navigator.push(
                     context,
@@ -114,7 +116,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   }
 }
 
-
+//자소서 목록에서 받은 사용자 ID와 자소서 ID로 해당 자소서의 면접 기록을 보여줌.
 class _InterviewHistoryScreen extends StatefulWidget {
   final String userId;
   final int resumeId;
@@ -141,7 +143,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     _loadHistory();
   }
 
-  // 선택한 자소서의 면접 기록을 불러온다.
+  //로그인한 사용자가 선택한 자소서의 면접 기록 불러옴
   void _loadHistory() {
     _history = ResumeDatabase.getInterviewHistory(
       widget.userId,
@@ -149,7 +151,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     );
   }
 
-  // 새 면접을 저장하고 돌아오면 기록 목록을 갱신한다.
+  //새 면접을 저장하고 돌아오면 기록 목록을 갱신.
   Future<void> _startPractice() async {
     _textController1.clear();
 
@@ -160,6 +162,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
       ),
     );
 
+    //연습 화면에서 저장 성공을 알려 주면 지난 연습 목록을 다시 불러옴
     if (saved == true && mounted) {
       setState(_loadHistory);
     }
@@ -184,6 +187,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
         ),
         centerTitle: true,
       ),
+      //선택한 자소서 정보와 그 자소서로 진행한 지난 연습 목록을 보여줌.
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -241,6 +245,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     );
   }
 
+  //임시
   static const _questions = [
     '팀 프로젝트에서 맡은 역할은 무엇이었나요?',
     '프로젝트 결과가 잘 나왔는지 어떻게 확인했나요?',
@@ -255,14 +260,14 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
 
   final TextEditingController _textController1 = TextEditingController();//내 답변 입력칸
 
-  // 사용이 끝난 컨트롤러는 dispose()
+  //사용이 끝난 컨트롤러는 dispose()
   @override
   void dispose() {
     _textController1.dispose();
     super.dispose();
   }
 
-  // 같은 회차의 질문과 답변을 한 카드에 모아 보여 준다.
+  //같은 회차의 질문과 답변을 한 카드에 모아 보여줌.
   Widget _buildInterviewHistory() {
     return FutureBuilder<List<Map<String, Object?>>>(
       future: _history,
@@ -280,6 +285,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
           return const Text('아직 저장된 면접 기록이 없어요.');
         }
 
+        //DB에서 질문별로 가져온 기록을 회차 ID로 묶어, 연습 한 번당 기록카드 하나를 만ㄷ
         final sessions = <int, List<Map<String, Object?>>>{};
         for (final row in rows) {
           final sessionId = row['session_id'] as int;
@@ -312,6 +318,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     );
   }
 
+  //DB에 숫자로 저장한 연습 시각을 화면에 표시할 날짜, 시간으로 바꿈
   String _interviewDate(BuildContext context, int milliseconds) {
     final date = DateTime.fromMillisecondsSinceEpoch(milliseconds);
     final day = MaterialLocalizations.of(context).formatShortDate(date);
@@ -319,10 +326,12 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     return '$day $time';
   }
 
+  //예시 질문 하나씩 보여 주고, 마지막 질문까지 마치면 이번 회차를 저장.
   Widget _interviewPracticeScreen(int resumeId, String title) {
     int index = 0;
     bool showFeedback = false;
     bool isSaving = false;
+    //이번 연습의 질문, 답변, 예시 피드백을 모아두고 연습을 끝낼 때 저장.
     final records = <Map<String, Object?>>[];
 
     return StatefulBuilder(
@@ -341,6 +350,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
             ),
             centerTitle: true,
           ),
+          //현재 질문과 답변 입력칸을 보여줌, 피드백을 확인하면 그 아래에 표시.
           body: SafeArea(
             child: ListView(
               padding: const EdgeInsets.all(12),
@@ -385,6 +395,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
               ],
             ),
           ),
+          //현재 진행 단계에 따라 피드백 보기, 다음 질문, 연습 끝내기 버튼을 바꿔서 보여줌
           bottomNavigationBar: Container(
             decoration: BoxDecoration(
               color: Colors.white,
@@ -430,6 +441,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                               records,
                             );
 
+                            //저장에 성공하면 true를 돌려줘서 지난 연습 목록을 갱신.
                             if (context.mounted) Navigator.pop(context, true);
                           } catch (_) {
                             if (!context.mounted) return;
@@ -474,7 +486,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   }
 }
 
-//아이템타일? 모양 통일
+//자소서 목록, 면접 기록에 공통으로 쓰는 카드 모양
 Widget _tile(Widget child) {
   return Card(
     color: Colors.white,
