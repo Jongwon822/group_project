@@ -145,6 +145,14 @@ class CommunityManager {
         .toList());
   }
 
+  // 아래로 당겨서 새로고침: 캐시가 아닌 서버에서 게시글 목록을 한 번 다시 받아옴
+  // (받아온 결과는 Firestore 캐시에 반영되어 postsStream에도 그대로 전달됨)
+  static Future<void> refreshPosts() async {
+    await _postsRef
+        .orderBy('createdAt', descending: true)
+        .get(const GetOptions(source: Source.server));
+  }
+
   // 게시글 1개 (상세 화면용, 좋아요/댓글 수 실시간 반영). 삭제된 글이면 null
   static Stream<Post?> postStream(String postId) {
     return _postsRef.doc(postId).snapshots().map((doc) {

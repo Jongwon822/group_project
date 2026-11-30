@@ -85,8 +85,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
   static const List<String> _tabs = [_allTab, ...communityCategories, _myTab];
   int _tabIndex = 0;
 
-  // build 안에서 만들면 화면이 다시 그려질 때마다 Firestore 연결이 새로 생기므로 한 번만 만든다
-  late final Stream<List<Post>> _postsStream = CommunityManager.postsStream();
+  // (아래로 당겨서 새로고침할 때만 새로 만듦)
+  Stream<List<Post>> _postsStream = CommunityManager.postsStream();
+
+  // 아래로 당겨서 새로고침: 서버에서 다시 받아오고, 시간 표시도 갱신
+  Future<void> _refresh() async {
+    try {
+      await CommunityManager.refreshPosts();
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, '새로고침하지 못했습니다. 인터넷 연결을 확인해 주세요.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _postsStream = CommunityManager.postsStream());
+  }
 
   // 선택한 탭에 맞는 글만 남기기 (Firestore 복합 색인 없이 화면에서 필터)
   List<Post> _filter(List<Post> posts) {
@@ -155,14 +168,20 @@ class _CommunityScreenState extends State<CommunityScreen> {
                         ? '아직 작성한 글이 없습니다.'
                         : '아직 글이 없습니다. 첫 글을 남겨 보세요.');
                   }
-                  return ListView.separated(
-                    // 아래 여백: 글쓰기 버튼에 마지막 글이 가리지 않도록
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                    itemCount: posts.length,
-                    separatorBuilder: (context, index) =>
-                    const SizedBox(height: 10),
-                    itemBuilder: (context, index) =>
-                        _buildPostCard(posts[index]),
+                  return RefreshIndicator(
+                    onRefresh: _refresh,
+                    color: Colors.black,
+                    child: ListView.separated(
+                      // 글이 적어서 화면을 다 채우지 않아도 당길 수 있도록
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      // 아래 여백: 글쓰기 버튼에 마지막 글이 가리지 않도록
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                      itemCount: posts.length,
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 10),
+                      itemBuilder: (context, index) =>
+                          _buildPostCard(posts[index]),
+                    ),
                   );
                 },
               ),
@@ -208,10 +227,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  // 목록이 비었거나 에러일 때 가운데에 보여 줄 안내 문구
   Widget _buildMessage(String message) {
-    return Center(
-      child: Text(message, style: const TextStyle(color: Colors.grey)),
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      color: Colors.black,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: SizedBox(
+            height: constraints.maxHeight,
+            child: Center(
+              child: Text(message, style: const TextStyle(color: Colors.grey)),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -239,7 +269,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style:
-                const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 4),
               Text(
@@ -305,9 +335,9 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
 
   // 목록 화면과 같은 이유로 스트림은 한 번만 만든다
   late final Stream<Post?> _postStream =
-  CommunityManager.postStream(widget.postId);
+      CommunityManager.postStream(widget.postId);
   late final Stream<List<Comment>> _commentsStream =
-  CommunityManager.commentsStream(widget.postId);
+      CommunityManager.commentsStream(widget.postId);
 
   @override
   void dispose() {
@@ -338,7 +368,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
   // 글 삭제 (댓글까지 함께 삭제한 뒤 목록으로 돌아감)
   Future<void> _deletePost(Post post) async {
     final bool ok =
-    await _confirm(context, '글 삭제', '글과 댓글이 모두 삭제됩니다. 삭제할까요?', '삭제');
+        await _confirm(context, '글 삭제', '글과 댓글이 모두 삭제됩니다. 삭제할까요?', '삭제');
     if (!ok) return;
     try {
       await CommunityManager.deletePost(post);
@@ -357,8 +387,8 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       _showSnackBar(context, '이미 신고한 글입니다.');
       return;
     }
-    final bool ok = await _confirm(context, '글 신고',
-        '신고가 $hideReportCount건 쌓이면 글이 숨겨집니다. 신고할까요?', '신고');
+    final bool ok = await _confirm(
+        context, '글 신고', '신고가 $hideReportCount건 쌓이면 글이 숨겨집니다. 신고할까요?', '신고');
     if (!ok) return;
     try {
       await CommunityManager.report(post, widget.ud);
@@ -489,15 +519,15 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       },
       itemBuilder: (context) => mine
           ? const [
-        PopupMenuItem(value: 'edit', child: Text('수정')),
-        PopupMenuItem(
-          value: 'delete',
-          child: Text('삭제', style: TextStyle(color: Colors.red)),
-        ),
-      ]
+              PopupMenuItem(value: 'edit', child: Text('수정')),
+              PopupMenuItem(
+                value: 'delete',
+                child: Text('삭제', style: TextStyle(color: Colors.red)),
+              ),
+            ]
           : const [
-        PopupMenuItem(value: 'report', child: Text('신고')),
-      ],
+              PopupMenuItem(value: 'report', child: Text('신고')),
+            ],
     );
   }
 
@@ -631,9 +661,9 @@ class _PostWriteScreen extends StatefulWidget {
 
 class _PostWriteScreenState extends State<_PostWriteScreen> {
   late final TextEditingController _titleController =
-  TextEditingController(text: widget.editing?.title ?? '');
+      TextEditingController(text: widget.editing?.title ?? '');
   late final TextEditingController _contentController =
-  TextEditingController(text: widget.editing?.content ?? '');
+      TextEditingController(text: widget.editing?.content ?? '');
   late String _category = widget.editing?.category ??
       widget.initialCategory ??
       communityCategories.first;
@@ -644,8 +674,8 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
   // 제목과 내용이 모두 있어야 저장 버튼 활성화
   bool get _canSave =>
       !_saving &&
-          _titleController.text.trim().isNotEmpty &&
-          _contentController.text.trim().isNotEmpty;
+      _titleController.text.trim().isNotEmpty &&
+      _contentController.text.trim().isNotEmpty;
 
   @override
   void dispose() {
@@ -749,7 +779,8 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
                 minLines: 8,
                 maxLines: 15,
                 decoration: const InputDecoration(
-                  hintText: '면접 후기, 질문 등을 자유롭게 남겨 주세요.\n실명, 연락처 같은 개인정보는 적지 마세요.',
+                  hintText:
+                      '면접 후기, 질문 등을 자유롭게 남겨 주세요.\n실명, 연락처 같은 개인정보는 적지 마세요.',
                   border: OutlineInputBorder(),
                 ),
                 onChanged: (_) => setState(() {}),
@@ -763,13 +794,13 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
                   onPressed: _canSave ? _save : null,
                   child: _saving
                       ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
                       : Text(_isEditing ? '수정' : '등록',
-                      style: const TextStyle(fontSize: 16)),
+                          style: const TextStyle(fontSize: 16)),
                 ),
               ),
             ],
