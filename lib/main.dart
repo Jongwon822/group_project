@@ -21,7 +21,11 @@ void main() async {
   );
 
   // .env 파일 로드
-  await dotenv.load(fileName: ".env");
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (e) {
+    debugPrint('.env load failed: $e');
+  }
 
   // 자동 로그인 값 불러오기
   final SharedPreferences prefs = await SharedPreferences.getInstance();

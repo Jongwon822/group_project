@@ -523,7 +523,7 @@ class _EditingScreenState extends State<EditingScreen> {
 
     //신규저장인지 덮어쓰기인지 확인
     try {
-      final isOverwrite = await ResumeDatabase.saveResume(
+      final isOverwrite = await ResumeDatabase.saveResumeToFirestore(
         userId: widget.ud.id,
         title: resumeName,
         job: job,

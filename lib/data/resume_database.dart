@@ -2,6 +2,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:cloud_firestore/cloud_firestore.dart' as fs;
+
 //혹시 db파일 열어보고싶으면 VS Code에 SQLite Viewer 설치하면됨
 //editing screen에서 자소서 저장하면 resumes 테이블에 추가됨
 
@@ -14,7 +16,7 @@ class ResumeDatabase {
     final directory = await getApplicationSupportDirectory();
     final dbPath = p.join(directory.path, 'resume.db');
 
-    print(dbPath);//자소서 저장하면 db저장경로 출력
+    print(dbPath); //자소서 저장하면 db저장경로 출력
 
     return databaseFactoryFfi.openDatabase(
       dbPath,
@@ -107,16 +109,207 @@ class ResumeDatabase {
   }
 
   //feedback_screen에서 조회
+  //자소서 목록과 각 자소서에 저장된 면접 회차 수를 함께 가져온다.
   static Future<List<Map<String, Object?>>> getResumes(String userId) async {
     final db = await open();
 
-    return db.query(
-      'resumes',
-      columns: ['id', 'title', 'job'], // 목록에 필요한 열만 가져온다.
-      where: 'user_id = ?', // 로그인한 사용자의 자소서만 가져온다.
-      whereArgs: [userId],
-      orderBy: 'id DESC', // 새로 추가한 자소서부터
-    );
+    return db.rawQuery('''
+      SELECT r.id, r.title, r.job,
+             (SELECT COUNT(*)
+              FROM interview_sessions s
+              WHERE s.resume_id = r.id) AS interview_count
+      FROM resumes r
+      WHERE r.user_id = ?
+      ORDER BY r.id DESC
+    ''', [userId]);
   }
 
+  // 선택한 자소서에 면접 회차를 만들고 답변을 함께 저장한다.
+  static Future<void> saveInterviewSession(
+    String userId,
+    int resumeId,
+    List<Map<String, Object?>> records,
+  ) async {
+    final db = await open();
+
+    await db.transaction((txn) async {
+      final resumes = await txn.query(
+        'resumes',
+        columns: ['id'],
+        where: 'id = ? AND user_id = ?',
+        whereArgs: [resumeId, userId],
+      );
+
+      if (resumes.isEmpty) {
+        throw StateError('선택한 자소서를 찾을 수 없습니다.');
+      }
+
+      final sessionId = await txn.insert('interview_sessions', {
+        'resume_id': resumeId,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+
+      for (final record in records) {
+        await txn.insert('feedback_records', {
+          ...record,
+          'session_id': sessionId,
+        });
+      }
+    });
+  }
+
+  //로그인한 사용자가 선택한 자소서의 면접 기록을 불러온ㄷ
+  static Future<List<Map<String, Object?>>> getInterviewHistory(
+    String userId,
+    int resumeId,
+  ) async {
+    final db = await open();
+
+    return db.rawQuery('''
+    SELECT s.id AS session_id, s.created_at, f.question_no,
+           f.question, f.answer, f.feedback
+    FROM interview_sessions s
+    JOIN resumes r ON r.id = s.resume_id
+    JOIN feedback_records f ON f.session_id = s.id
+    WHERE r.user_id = ? AND r.id = ?
+    ORDER BY s.created_at DESC, s.id DESC, f.question_no ASC
+  ''', [userId, resumeId]);
+  }
+
+  // 같은 제목의 자소서를 갱신하면 true, 새로 저장하면 false를 반환한다.
+  static Future<bool> saveResumeToFirestore({
+    required String userId,
+    required String title,
+    required String? job,
+    required String originalText,
+    required String editedText,
+  }) {
+    final db = fs.FirebaseFirestore.instance;
+    final owner = db.collection('resumeOwners').doc(userId);
+    final resumes = owner.collection('resumes');
+
+    final values = <String, Object?>{
+      'job': job,
+      'original_text': originalText,
+      'edited_text': editedText,
+    };
+
+    return db.runTransaction<bool>((txn) async {
+      // 동시에 새 자소서를 저장하면 같은 제목이 있는지 다시 확인한다.
+      await txn.get(owner);
+
+      final existing = await resumes
+          .where('title', isEqualTo: title)
+          .limit(1)
+          .get(const fs.GetOptions(source: fs.Source.server));
+
+      // 같은 제목이면 첨삭 내용과 직무를 갱신한다.
+      if (existing.docs.isNotEmpty) {
+        txn.update(existing.docs.first.reference, values);
+        return true;
+      }
+
+      // 같은 제목이 없으면 자동 ID로 새 자소서를 저장한다.
+      txn.set(resumes.doc(), {
+        'title': title,
+        ...values,
+        'created_at': fs.FieldValue.serverTimestamp(),
+        'interview_count': 0,
+      });
+      txn.set(
+        owner,
+        {'resume_write_version': fs.FieldValue.increment(1)},
+        fs.SetOptions(merge: true),
+      );
+
+      return false;
+    });
+  }
+
+  // 로그인한 사용자가 Firestore에 저장한 자소서 목록을 불러온다.
+  static Future<List<Map<String, Object?>>> getResumesFromFirestore(
+      String userId,
+      ) async {
+    final db = fs.FirebaseFirestore.instance;
+    final snapshot = await db
+        .collection('resumeOwners')
+        .doc(userId)
+        .collection('resumes')
+        .orderBy('created_at', descending: true)
+        .get(const fs.GetOptions(source: fs.Source.server));
+
+    return [
+      for (final doc in snapshot.docs)
+        {
+          'id': doc.id,
+          'title': doc.data()['title'],
+          'job': doc.data()['job'],
+          'interview_count': doc.data()['interview_count'] ?? 0,
+        },
+    ];
+  }
+
+  // 선택한 자소서에 면접 기록을 저장하고 연습 횟수를 1 늘린다.
+  static Future<void> saveInterviewSessionToFirestore(
+      String userId,
+      String resumeId,
+      List<Map<String, Object?>> records,
+      ) async {
+    final db = fs.FirebaseFirestore.instance;
+
+    final resume = db
+        .collection('resumeOwners')
+        .doc(userId)
+        .collection('resumes')
+        .doc(resumeId);
+
+    final session = resume.collection('interviews').doc();
+
+    final batch = db.batch();
+    batch.set(session, {
+      'created_at': fs.FieldValue.serverTimestamp(),
+      'records': records,
+    });
+    batch.update(resume, {
+      'interview_count': fs.FieldValue.increment(1),
+    });
+    await batch.commit();
+  }
+
+  // 선택한 자소서의 지난 면접 기록을 최신순으로 불러온다.
+  static Future<List<Map<String, Object?>>> getInterviewHistoryFromFirestore(
+      String userId,
+      String resumeId,
+      ) async {
+    final db = fs.FirebaseFirestore.instance;
+
+    final snapshot = await db
+        .collection('resumeOwners')
+        .doc(userId)
+        .collection('resumes')
+        .doc(resumeId)
+        .collection('interviews')
+        .orderBy('created_at', descending: true)
+        .get(const fs.GetOptions(source: fs.Source.server));
+
+    final history = <Map<String, Object?>>[];
+
+    // 질문별 기록에 회차 ID와 연습 시각을 붙인다.
+    for (final doc in snapshot.docs) {
+      final data = doc.data();
+      final createdAt = (data['created_at'] as fs.Timestamp)
+          .millisecondsSinceEpoch;
+      final records = data['records'] as List<dynamic>;
+
+      for (final record in records) {
+        history.add({
+          ...Map<String, Object?>.from(record as Map),
+          'session_id': doc.id,
+          'created_at': createdAt,
+        });
+      }
+    }
+
+    return history;
+  }
 }
