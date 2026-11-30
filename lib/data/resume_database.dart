@@ -14,7 +14,7 @@ class ResumeDatabase {
     final directory = await getApplicationSupportDirectory();
     final dbPath = p.join(directory.path, 'resume.db');
 
-    print(dbPath);//자소서 저장하면 db저장경로 출력
+    print(dbPath); //자소서 저장하면 db저장경로 출력
 
     return databaseFactoryFfi.openDatabase(
       dbPath,
@@ -107,24 +107,27 @@ class ResumeDatabase {
   }
 
   //feedback_screen에서 조회
+  //자소서 목록과 각 자소서에 저장된 면접 회차 수를 함께 가져온다.
   static Future<List<Map<String, Object?>>> getResumes(String userId) async {
     final db = await open();
 
-    return db.query(
-      'resumes',
-      columns: ['id', 'title', 'job'], // 목록에 필요한 열만 가져온다.
-      where: 'user_id = ?', // 로그인한 사용자의 자소서만 가져온다.
-      whereArgs: [userId],
-      orderBy: 'id DESC', // 새로 추가한 자소서부터
-    );
+    return db.rawQuery('''
+      SELECT r.id, r.title, r.job,
+             (SELECT COUNT(*)
+              FROM interview_sessions s
+              WHERE s.resume_id = r.id) AS interview_count
+      FROM resumes r
+      WHERE r.user_id = ?
+      ORDER BY r.id DESC
+    ''', [userId]);
   }
 
   // 선택한 자소서에 면접 회차를 만들고 답변을 함께 저장한다.
   static Future<void> saveInterviewSession(
-      String userId,
-      int resumeId,
-      List<Map<String, Object?>> records,
-      ) async {
+    String userId,
+    int resumeId,
+    List<Map<String, Object?>> records,
+  ) async {
     final db = await open();
 
     await db.transaction((txn) async {
@@ -155,9 +158,9 @@ class ResumeDatabase {
 
   //로그인한 사용자가 선택한 자소서의 면접 기록을 불러온ㄷ
   static Future<List<Map<String, Object?>>> getInterviewHistory(
-      String userId,
-      int resumeId,
-      ) async {
+    String userId,
+    int resumeId,
+  ) async {
     final db = await open();
 
     return db.rawQuery('''

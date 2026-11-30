@@ -7,6 +7,9 @@ import 'package:group_project/data/resume_database.dart';
 //버튼모양같은것들 형식이 다 동일해서 만약 디자인 이걸로 고정하게되면 공통 함수로 뺌
 //자소서 별 피드백 횟수도 따로 카운트해서 화면에 표시할까 고민중
 
+//디자인은 firestore 연결하고 마지막에 바꿈
+
+
 //저장한 자소서를 선택, 해당 자소서의 면접연습기록 확인 화면.
 class FeedbackScreen extends StatefulWidget {
   final UserData ud;
@@ -88,16 +91,27 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             final resumeId = resume['id'] as int;
             final title = resume['title'] as String;
             final job = resume['job'] as String?;
+            //면접회차수
+            final interviewCount = resume['interview_count'] as int;
 
             return _tile(
               ListTile(
-                title: Text(title),
-                subtitle: job == null || job.isEmpty ? null : Text(job),
+                title: Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: job == null || job.isEmpty
+                    ? Text('연습 $interviewCount회')
+                    : Text('$job · 연습 $interviewCount회'),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: Colors.grey.shade500,
+                ),
                 //선택한 자소서의 ID, 로그인한 사용자 ID를 면접기록화면에 넘김.
-                onTap: () {
-                  Navigator.push(
+                onTap: () async {
+                  await Navigator.push<void>(
                     context,
-                    MaterialPageRoute(
+                    MaterialPageRoute<void>(
                       builder: (_) => _InterviewHistoryScreen(
                         userId: widget.ud.id,
                         resumeId: resumeId,
@@ -106,6 +120,13 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                       ),
                     ),
                   );
+
+                  if (!mounted) return;
+
+                  //목록으로 돌아오면 새로 저장한 면접 회차 수를 반영
+                  setState(() {
+                    _resumesFuture = ResumeDatabase.getResumes(widget.ud.id);
+                  });
                 },
               ),
             );
@@ -259,11 +280,14 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   ];
 
   final TextEditingController _textController1 = TextEditingController();//내 답변 입력칸
+  //다음 질문으로 넘어갈 때 답변 입력칸에 커서
+  final FocusNode _answerFocusNode = FocusNode();
 
   //사용이 끝난 컨트롤러는 dispose()
   @override
   void dispose() {
     _textController1.dispose();
+    _answerFocusNode.dispose();
     super.dispose();
   }
 
@@ -364,6 +388,8 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: _textController1,
+                  focusNode: _answerFocusNode,
+                  autofocus: true,
                   //피드백 오면 더이상 답변 입력 x
                   readOnly: showFeedback,
                   minLines: 6,
@@ -430,9 +456,48 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                           return;
                         }
 
-                        // 마지막 질문까지 마치면 이번 연습을 저장한다.
+                        // 마지막 질문에서 연습을 끝낼 때 기록을 저장할지 확인한다.
                         if (index == _questions.length - 1) {
                           setPracticeState(() => isSaving = true);
+
+                          // 연습을 끝내기 전에 면접 기록을 저장할지 묻는다.
+                          final shouldSave = await showDialog<bool>(
+                            context: context,
+                            barrierDismissible: true,
+                            builder: (dialogContext) => AlertDialog(
+                              backgroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              title: const Text(
+                                '면접 기록을 저장하시겠습니까?',
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialogContext, true),
+                                  child: const Text('Yes', style: TextStyle(color: Color(0xFF4F46E5)),),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialogContext, false),
+                                  child: const Text('No', style: TextStyle(color: Colors.grey)),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (!context.mounted) return;
+
+                          // 팝업 바깥을 누르면 현재 질문과 피드백 화면에 그대로 머문다.
+                          if (shouldSave == null) {
+                            setPracticeState(() => isSaving = false);
+                            return;
+                          }
+
+                          if (!shouldSave) {
+                            Navigator.pop(context, false);
+                            return;
+                          }
 
                           try {
                             await ResumeDatabase.saveInterviewSession(
@@ -441,7 +506,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                               records,
                             );
 
-                            //저장에 성공하면 true를 돌려줘서 지난 연습 목록을 갱신.
+                            // 저장에 성공하면 지난 연습 화면에 목록을 갱신하라고 알린다.
                             if (context.mounted) Navigator.pop(context, true);
                           } catch (_) {
                             if (!context.mounted) return;
@@ -451,6 +516,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                               const SnackBar(content: Text('면접 기록을 저장하지 못했어요.')),
                             );
                           }
+
                           return;
                         }
 
@@ -459,6 +525,9 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                           index++;
                           showFeedback = false;
                         });
+
+                        //다음 질문의 답변 입력칸에 커서
+                        FocusScope.of(context).requestFocus(_answerFocusNode);
                       },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF4F46E5),
