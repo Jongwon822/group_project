@@ -29,7 +29,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   @override
   void initState() {
     super.initState();
-    _resumesFuture = ResumeDatabase.getResumes(widget.ud.id);
+    _resumesFuture = ResumeDatabase.getResumesFromFirestore(widget.ud.id);
   }
 
   @override
@@ -88,7 +88,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           itemCount: resumes.length,
           itemBuilder: (context, index) {
             final resume = resumes[index];
-            final resumeId = resume['id'] as int;
+            final resumeId = resume['id'] as String;
             final title = resume['title'] as String;
             final job = resume['job'] as String?;
             //면접회차수
@@ -123,9 +123,9 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
                   if (!mounted) return;
 
-                  //목록으로 돌아오면 새로 저장한 면접 회차 수를 반영
+                  // 자소서 목록으로 돌아오면 새로 저장한 연습 횟수를 불러온다.
                   setState(() {
-                    _resumesFuture = ResumeDatabase.getResumes(widget.ud.id);
+                    _resumesFuture = ResumeDatabase.getResumesFromFirestore(widget.ud.id);
                   });
                 },
               ),
@@ -140,7 +140,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 //자소서 목록에서 받은 사용자 ID와 자소서 ID로 해당 자소서의 면접 기록을 보여줌.
 class _InterviewHistoryScreen extends StatefulWidget {
   final String userId;
-  final int resumeId;
+  final String resumeId;
   final String title;
   final String? job;
 
@@ -166,7 +166,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
 
   //로그인한 사용자가 선택한 자소서의 면접 기록 불러옴
   void _loadHistory() {
-    _history = ResumeDatabase.getInterviewHistory(
+    _history = ResumeDatabase.getInterviewHistoryFromFirestore(
       widget.userId,
       widget.resumeId,
     );
@@ -310,9 +310,9 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
         }
 
         //DB에서 질문별로 가져온 기록을 회차 ID로 묶어, 연습 한 번당 기록카드 하나를 만ㄷ
-        final sessions = <int, List<Map<String, Object?>>>{};
+        final sessions = <String, List<Map<String, Object?>>>{};
         for (final row in rows) {
-          final sessionId = row['session_id'] as int;
+          final sessionId = row['session_id'] as String;
           (sessions[sessionId] ??= []).add(row);
         }
 
@@ -351,7 +351,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   }
 
   //예시 질문 하나씩 보여 주고, 마지막 질문까지 마치면 이번 회차를 저장.
-  Widget _interviewPracticeScreen(int resumeId, String title) {
+  Widget _interviewPracticeScreen(String resumeId, String title) {
     int index = 0;
     bool showFeedback = false;
     bool isSaving = false;
@@ -500,7 +500,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                           }
 
                           try {
-                            await ResumeDatabase.saveInterviewSession(
+                            await ResumeDatabase.saveInterviewSessionToFirestore(
                               widget.userId,
                               resumeId,
                               records,
