@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:group_project/data/user_data.dart';
+import 'package:group_project/data/network.dart';
 
 class PasswordFinderScreen extends StatefulWidget {
   final String selection;
@@ -44,37 +45,35 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
             )),
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              width: MediaQuery.of(context).size.width,
-              height: 520,
-              alignment: Alignment.center,
-              child: Column(
-                children: [
-                  const SizedBox(height: 14),
-                  const Text(
-                    '앱 이름',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 50),
-                  findCheck == false
-                      ? widget.selection == 'id'
-                          ? _finder(
-                              'Find Email',
-                              'Enter your information to find your email',
-                              'Enter your password')
-                          : _finder(
-                              'Find Password',
-                              'Enter your information to find your password',
-                              'Enter your email')
-                      : widget.selection == 'id'
-                          ? _output('Find Email', output)
-                          : _output('Find Password', output)
-                ],
-              ),
+        child: SingleChildScrollView(
+          child: Container(
+            padding: const EdgeInsets.only(bottom: 24),
+            width: MediaQuery.of(context).size.width,
+            alignment: Alignment.center,
+            child: Column(
+              children: [
+                const SizedBox(height: 14),
+                const Text(
+                  '앱 이름',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 50),
+                findCheck == false
+                    ? widget.selection == 'id'
+                        ? _finder(
+                            'Find Email',
+                            'Enter your information to find your email',
+                            'Enter your password')
+                        : _finder(
+                            'Find Password',
+                            'Enter your information to find your password',
+                            'Enter your email')
+                    : widget.selection == 'id'
+                        ? _output('Find Email', output)
+                        : _output('Find Password', output)
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -127,6 +126,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
             border: Border.all(color: Colors.grey),
           ),
           child: TextField(
+            maxLength: 20,
             controller: _text1,
             decoration: const InputDecoration(
               hintText: 'Enter your name',
@@ -144,6 +144,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
             border: Border.all(color: Colors.grey),
           ),
           child: TextField(
+            maxLength: 20,
             controller: _text2,
             decoration: InputDecoration(
               hintText: hintText,
@@ -161,6 +162,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
             onPressed: _isLoading
                 ? null
                 : () async {
+                    FocusScope.of(context).unfocus();
                     setState(() {
                       _isLoading = true;
                       errorMessage = '';
@@ -185,6 +187,14 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
                           findCheck = true;
                         });
                       }
+                    } on NetworkException catch (e) {
+                      if (!mounted) return;
+
+                      setState(() {
+                        _isLoading = false;
+
+                        errorMessage = e.message;
+                      });
                     } catch (e) {
                       if (!mounted) return;
                       setState(() {

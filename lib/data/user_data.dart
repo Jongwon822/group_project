@@ -3,6 +3,7 @@ import 'package:group_project/data/schedule.dart';
 import 'dart:math' hide log;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:group_project/data/network.dart';
 
 enum FeedbackStyle {
   soft('부드럽게', '격려하는 어조로, 좋은 점을 먼저 짚어 주세요.'),
@@ -142,7 +143,7 @@ class UserData {
   List<Certification> certList;
   List<Announcement> ancList;
   List<ScheduleItem> scheduleList;
-  Map<String, int> companyColors;  // 기업 이름별 일정 색
+  Map<String, int> companyColors; // 기업 이름별 일정 색
   UserSettings userSettings;
   Map<String, String> resumeList;
   String? activeSessionId;
@@ -174,6 +175,7 @@ class UserData {
         resumeList = resumeList ?? {},
         scheduleList = scheduleList ?? [],
         companyColors = companyColors ?? {};
+
   // Map으로 변환
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -226,6 +228,7 @@ class UserData {
 }
 
 // ---- AI 사용 코드 ----
+
 class UserManager {
   //전체 유저 데이터 리스트
   static List<UserData> uds = [];
@@ -278,7 +281,8 @@ class UserManager {
     }
 
     try {
-      final doc = await _usersRef.doc(user.id).get();
+      final doc = await Network.run(() => _usersRef.doc(user.id).get());
+      ;
       if (!doc.exists || doc.data() == null) {
         return false;
       }
@@ -298,7 +302,7 @@ class UserManager {
       }
       return isValid;
     } catch (e) {
-      log('세션 검증 중 오류 발생(네트워크 일시 오류 허용): $e');
+      log('세션 검증 중 오류 또는 타임아웃 발생(네트워크 일시 오류 허용): $e');
       // 시연 중 일시적 네트워크 오류로 강제 로그아웃되는 것을 막기 위해 true 반환
       return true;
     }
@@ -315,7 +319,7 @@ class UserManager {
   // Firebase에서 전체 유저 문서를 불러와 uds에 저장 (로그인 시도 / 계정 찾기 시 호출)
   static Future<void> load() async {
     try {
-      final snapshot = await _usersRef.get();
+      final snapshot = await Network.run(() => _usersRef.get());
       uds = snapshot.docs
           .where((doc) => doc.data() != null)
           .map((doc) => UserData.fromJson(
@@ -323,7 +327,7 @@ class UserManager {
               ))
           .toList();
     } catch (e) {
-      log('Firebase load 실패, $e');
+      log('Firebase load 실패 또는 타임아웃, $e');
       rethrow; // 호출한 화면에서 네트워크 에러 안내를 띄울 수 있도록 전달
     }
   }
@@ -331,7 +335,7 @@ class UserManager {
   // 자동 로그인용: 전체 uds를 읽지 않고 특정 id의 문서 1건만 조회
   static Future<UserData?> loadUser(String id) async {
     try {
-      final doc = await _usersRef.doc(id.trim()).get();
+      final doc = await Network.run(() => _usersRef.doc(id.trim()).get());
       final rawData = doc.data();
       if (!doc.exists || rawData == null) {
         return null;
@@ -344,7 +348,7 @@ class UserManager {
       uds.add(ud);
       return ud;
     } catch (e) {
-      log('Firebase loadUser 실패, $e');
+      log('Firebase loadUser 실패 또는 타임아웃, $e');
       return null;
     }
   }
@@ -358,9 +362,10 @@ class UserManager {
     }
 
     try {
-      await _usersRef.doc(userToSave.id).set(userToSave.toJson());
+      await Network.run(
+          () => _usersRef.doc(userToSave.id).set(userToSave.toJson()));
     } catch (e) {
-      log('Firebase save 실패, $e');
+      log('Firebase save 실패 또는 타임아웃, $e');
     }
   }
 
@@ -368,7 +373,7 @@ class UserManager {
   static Future<bool> add(UserData ud) async {
     try {
       final docRef = _usersRef.doc(ud.id);
-      final existing = await docRef.get();
+      final existing = await Network.run(() => docRef.get());
 
       // 이미 존재하는 이메일이면 덮어쓰지 않고 false 반환
       if (existing.exists) {
@@ -376,14 +381,14 @@ class UserManager {
       }
 
       // 해당 유저의 ud 정보만 개별 문서로 저장
-      await docRef.set(ud.toJson());
+      await Network.run(() => docRef.set(ud.toJson()));
 
       // 메모리 캐시(uds) 동기화
       uds.removeWhere((u) => u.id == ud.id);
       uds.add(ud);
       return true;
     } catch (e) {
-      log('Firebase add 실패, $e');
+      log('Firebase add 실패 또는 타임아웃, $e');
       rethrow;
     }
   }
@@ -391,14 +396,13 @@ class UserManager {
   // Firebase에서 해당 id의 개별 문서 삭제 및 캐시 제거
   static Future<void> delete(String id) async {
     try {
-      await _usersRef.doc(id).delete();
+      await Network.run(() => _usersRef.doc(id).delete());
       uds.removeWhere((ud) => ud.id == id);
       if (currentUser?.id == id) {
         currentUser = null;
       }
     } catch (e) {
-      log('Firebase delete 실패, $e');
+      log('Firebase delete 실패 또는 타임아웃, $e');
     }
   }
 }
-

@@ -37,6 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           child: Container(
+            padding: const EdgeInsets.only(bottom: 24),
             width: MediaQuery.of(context).size.width,
             alignment: Alignment.center,
             child: Column(
@@ -60,6 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     border: Border.all(color: Colors.grey),
                   ),
                   child: TextField(
+                    maxLength: 20,
                     controller: _email,
                     decoration: const InputDecoration(
                       hintText: 'Enter your email',
@@ -77,6 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     border: Border.all(color: Colors.grey),
                   ),
                   child: TextField(
+                    maxLength: 20,
                     obscureText: true,
                     controller: _password,
                     decoration: const InputDecoration(
@@ -115,6 +118,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: _isLoading
                         ? null
                         : () async {
+                            FocusScope.of(context).unfocus();
                             setState(() {
                               _isLoading = true;
                               errorMessage = '';
@@ -169,6 +173,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                   ),
+                ),
+                const SizedBox(
+                  height: 10,
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
