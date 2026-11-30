@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:group_project/data/user_data.dart';
+import 'package:group_project/data/resume_database.dart';
 
 //임시데이터 넣어둠.
 //세부적인 디자인, DB연동은 나중에 함
@@ -17,43 +18,14 @@ class FeedbackScreen extends StatefulWidget {
 
 //AI활용
 class _FeedbackScreenState extends State<FeedbackScreen> {
-  static const _resumes = [
-    {'title': '데이터 분석 직무 지원서', 'job': '데이터 분석'},
-    {'title': 'AI 엔지니어 지원서', 'job': 'AI 개발'},
-    {'title': '서비스 기획 직무 지원서', 'job': '서비스 기획'},
-  ];
+  //db조회결과받을future
+  late Future<List<Map<String, Object?>>> _resumesFuture;
 
-  // 디자인을 확인할 때만 쓰는 샘플 회차. 날짜는 최신순이다.
-  static const _interviews = <String, List<String>>{
-    '데이터 분석 직무 지원서': ['11월 22일 10:12', '11월 21일 20:41'],
-    'AI 엔지니어 지원서': ['11월 20일 18:05'],
-  };
-
-  static const _questions = [
-    '팀 프로젝트에서 맡은 역할은 무엇이었나요?',
-    '프로젝트 결과가 잘 나왔는지 어떻게 확인했나요?',
-    '팀원과 의견이 달랐을 때 어떻게 해결했나요?',
-  ];
-
-  static const _answers = [
-    '팀 프로젝트에서 데이터 정리와 검증을 맡았습니다.',
-    '같은 기준으로 두 가지 방법을 비교해 결과를 확인했습니다.',
-    '각 방법의 장단점을 적어 두고 팀원들과 함께 비교했습니다.',
-  ];
-
-  static const _feedbacks = [
-    '맡은 역할이 명확해요. 어떤 기준으로 데이터를 정리했는지와 그 결과를 한 문장씩 덧붙여 보세요.',
-    '비교했다는 점은 좋아요. 사용한 지표와 두 방법의 차이를 설명해 보세요.',
-    '의견을 비교한 과정이 드러나요. 팀이 어떤 결정을 내렸는지도 말해 보세요.',
-  ];
-
-  final TextEditingController _textController1 = TextEditingController();//내 답변 입력칸
-
-  // 사용이 끝난 컨트롤러는 dispose()
+  //면접 화면을 열면 로그인한 사용자가 저장한 자소서목록 불러옴.
   @override
-  void dispose() {
-    _textController1.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _resumesFuture = ResumeDatabase.getResumes(widget.ud.id);
   }
 
   @override
@@ -81,31 +53,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               const Text('저장한 자소서'),
               const SizedBox(height: 8),
               Expanded(
-                child: ListView.builder(
-                  itemCount: _resumes.length,
-                  itemBuilder: (context, index) {
-                    final resume = _resumes[index];
-                    final title = resume['title']!;
-                    final job = resume['job']!;
-
-                    return _tile(
-                      ListTile(
-                        title: Text(title),
-                        subtitle: Text(job),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  _feedbackListScreen(context, title, job),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                ),
+                child: _buildResumeList(),
               ),
             ],
           ),
@@ -114,9 +62,113 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     );
   }
 
-  Widget _feedbackListScreen(BuildContext context, String title, String job,){
-    //면접기록 없으면 []
-    final interviews = _interviews[title] ?? const <String>[];
+  //저장한 자소서 목록을 표시, 선택한 자소서로 면접 화면을 연다.
+  Widget _buildResumeList() {
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: _resumesFuture,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(child: Text('자소서를 불러오지 못했어요.'));
+        }
+
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final resumes = snapshot.requireData;
+        if (resumes.isEmpty) {
+          return const Center(child: Text('저장한 자소서가 없어요.'));
+        }
+
+        return ListView.builder(
+          itemCount: resumes.length,
+          itemBuilder: (context, index) {
+            final resume = resumes[index];
+            final resumeId = resume['id'] as int;
+            final title = resume['title'] as String;
+            final job = resume['job'] as String?;
+
+            return _tile(
+              ListTile(
+                title: Text(title),
+                subtitle: job == null || job.isEmpty ? null : Text(job),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => _InterviewHistoryScreen(
+                        userId: widget.ud.id,
+                        resumeId: resumeId,
+                        title: title,
+                        job: job,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+
+class _InterviewHistoryScreen extends StatefulWidget {
+  final String userId;
+  final int resumeId;
+  final String title;
+  final String? job;
+
+  const _InterviewHistoryScreen({
+    required this.userId,
+    required this.resumeId,
+    required this.title,
+    required this.job,
+  });
+
+  @override
+  State<_InterviewHistoryScreen> createState() => _InterviewHistoryScreenState();
+}
+
+class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
+  late Future<List<Map<String, Object?>>> _history;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  // 선택한 자소서의 면접 기록을 불러온다.
+  void _loadHistory() {
+    _history = ResumeDatabase.getInterviewHistory(
+      widget.userId,
+      widget.resumeId,
+    );
+  }
+
+  // 새 면접을 저장하고 돌아오면 기록 목록을 갱신한다.
+  Future<void> _startPractice() async {
+    _textController1.clear();
+
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute<bool>(
+        builder: (_) => _interviewPracticeScreen(widget.resumeId, widget.title),
+      ),
+    );
+
+    if (saved == true && mounted) {
+      setState(_loadHistory);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.title;
+    final job = widget.job;
 
     return Scaffold(
       backgroundColor: Colors.grey.shade100,
@@ -138,39 +190,17 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              //상단에 현재 선택한 자소서 타일
-              _tile(ListTile(title: Text(title), subtitle: Text(job))),
+            //상단에 현재 선택한 자소서 타일
+              _tile(
+                ListTile(
+                  title: Text(title),
+                  subtitle: job == null || job.isEmpty ? null : Text(job),
+                ),
+              ),
               const SizedBox(height: 8),
               const Text('지난 연습'),
               const SizedBox(height: 8),
-              if (interviews.isEmpty)
-                const Text('아직 면접 연습 기록이 없어요.')
-              else
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: interviews.length,
-                    itemBuilder: (context, index) {
-                      final date = interviews[index];
-
-                      return _tile(
-                        ListTile(
-                          title: Text(date),
-                          subtitle: Text(job),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    _feedbackRecordScreen(title, date),
-                              ),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                  ),
-                ),
+              Expanded(child: _buildInterviewHistory()),
             ],
           ),
         ),
@@ -190,13 +220,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               width: double.infinity,
               height: 54,
               child: ElevatedButton(
-                onPressed: () {
-                  _textController1.clear();
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => _interviewPracticeScreen(title)),
-                  );
-                },
+                onPressed: _startPractice,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF4F46E5),
                   foregroundColor: Colors.white,
@@ -217,99 +241,89 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     );
   }
 
-  //아이템타일? 모양 통일
-  Widget _tile(Widget child) {
-    return Card(
-      color: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: Colors.grey.shade200),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: child,
-    );
+  static const _questions = [
+    '팀 프로젝트에서 맡은 역할은 무엇이었나요?',
+    '프로젝트 결과가 잘 나왔는지 어떻게 확인했나요?',
+    '팀원과 의견이 달랐을 때 어떻게 해결했나요?',
+  ];
+
+  static const _feedbacks = [
+    '맡은 역할이 명확해요. 어떤 기준으로 데이터를 정리했는지와 그 결과를 한 문장씩 덧붙여 보세요.',
+    '비교했다는 점은 좋아요. 사용한 지표와 두 방법의 차이를 설명해 보세요.',
+    '의견을 비교한 과정이 드러나요. 팀이 어떤 결정을 내렸는지도 말해 보세요.',
+  ];
+
+  final TextEditingController _textController1 = TextEditingController();//내 답변 입력칸
+
+  // 사용이 끝난 컨트롤러는 dispose()
+  @override
+  void dispose() {
+    _textController1.dispose();
+    super.dispose();
   }
 
-  //피드백결과기록확인창
-  Widget _feedbackRecordScreen(String title, String date){
-    return Scaffold(
-      backgroundColor: Colors.grey.shade100,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        scrolledUnderElevation: 0,
-        title: const Text(
-          "면접 피드백",
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 위쪽에 선택한 자소서 제목과 면접 날짜를 표시한다.
-              _tile(ListTile(title: Text(title), subtitle: Text(date),)),
+  // 같은 회차의 질문과 답변을 한 카드에 모아 보여 준다.
+  Widget _buildInterviewHistory() {
+    return FutureBuilder<List<Map<String, Object?>>>(
+      future: _history,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Text('면접 기록을 불러오지 못했어요.');
+        }
 
-              const SizedBox(height: 8),
-              const Text('피드백 내용'),
-              const SizedBox(height: 8),
+        final rows = snapshot.data;
+        if (snapshot.connectionState != ConnectionState.done || rows == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
-              // 남은 공간에 질문 카드를 띄운다.
-              Expanded(
-                child: ListView.builder(
-                  itemCount: _questions.length,
-                  itemBuilder: (context, index) {
-                    // 같은 번호의 질문, 답변, 피드백을 가져온다.
-                    final question = _questions[index];
-                    final answer = _answers[index];
-                    final feedback = _feedbacks[index];
+        if (rows.isEmpty) {
+          return const Text('아직 저장된 면접 기록이 없어요.');
+        }
 
-                    //AI
-                    return _tile(
-                      ExpansionTile(
-                        initiallyExpanded: index == 0,
-                        title: Text('질문 ${index + 1}'),
-                        subtitle: Text(question),
-                        childrenPadding: const EdgeInsets.all(14),
-                        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text(
-                            '내 답변',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 6),
-                          SelectableText(answer),
-                          const SizedBox(height: 12),
-                          const Text(
-                            '예시 피드백',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 6),
-                          SelectableText(feedback),
-                        ],
+        final sessions = <int, List<Map<String, Object?>>>{};
+        for (final row in rows) {
+          final sessionId = row['session_id'] as int;
+          (sessions[sessionId] ??= []).add(row);
+        }
+
+        return ListView(
+          children: [
+            for (final records in sessions.values)
+              _tile(
+                ExpansionTile(
+                  title: Text(
+                    _interviewDate(context, records.first['created_at'] as int),
+                  ),
+                  children: [
+                    for (final row in records)
+                      ListTile(
+                        title: Text('${row['question_no']}. ${row['question']}'),
+                        subtitle: Text(
+                          '내 답변\n${row['answer']}\n\n'
+                              '예시 피드백\n${row['feedback']}',
+                        ),
                       ),
-                    );
-                  },
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
+          ],
+        );
+      },
     );
   }
 
-  Widget _interviewPracticeScreen(String title){
+  String _interviewDate(BuildContext context, int milliseconds) {
+    final date = DateTime.fromMillisecondsSinceEpoch(milliseconds);
+    final day = MaterialLocalizations.of(context).formatShortDate(date);
+    final time = TimeOfDay.fromDateTime(date).format(context);
+    return '$day $time';
+  }
+
+  Widget _interviewPracticeScreen(int resumeId, String title) {
     int index = 0;
     bool showFeedback = false;
+    bool isSaving = false;
+    final records = <Map<String, Object?>>[];
 
     return StatefulBuilder(
       builder: (context, setPracticeState) {
@@ -386,30 +400,54 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                   width: double.infinity,
                   height: 54,
                   child: ElevatedButton(
-                    onPressed: () {
-                      //피드백 보기 전에는 내 답변 있을때만 진행
-                      if (!showFeedback) {
-                        if (_textController1.text.trim().isEmpty) return;
+                      onPressed: isSaving ? null : () async {
+                        if (isSaving) return;
 
+                        // 피드백을 볼 때 현재 질문과 입력한 답변을 모아 둔다.
+                        if (!showFeedback) {
+                          final answer = _textController1.text.trim();
+                          if (answer.isEmpty) return;
+
+                          records.add({
+                            'question_no': index + 1,
+                            'question': _questions[index],
+                            'answer': answer,
+                            'feedback': _feedbacks[index],
+                          });
+
+                          setPracticeState(() => showFeedback = true);
+                          return;
+                        }
+
+                        // 마지막 질문까지 마치면 이번 연습을 저장한다.
+                        if (index == _questions.length - 1) {
+                          setPracticeState(() => isSaving = true);
+
+                          try {
+                            await ResumeDatabase.saveInterviewSession(
+                              widget.userId,
+                              resumeId,
+                              records,
+                            );
+
+                            if (context.mounted) Navigator.pop(context, true);
+                          } catch (_) {
+                            if (!context.mounted) return;
+
+                            setPracticeState(() => isSaving = false);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('면접 기록을 저장하지 못했어요.')),
+                            );
+                          }
+                          return;
+                        }
+
+                        _textController1.clear();
                         setPracticeState(() {
-                          showFeedback = true;
+                          index++;
+                          showFeedback = false;
                         });
-                        return;
-                      }
-
-                      // 마지막 질문의 피드백을 보고 연습 끝내기.
-                      if (index == _questions.length - 1) {
-                        Navigator.pop(context);
-                        return;
-                      }
-
-                      // 답변 칸을 비우고 다음 질문을 보여준다.
-                      _textController1.clear();
-                      setPracticeState(() {
-                        index++;
-                        showFeedback = false;
-                      });
-                    },
+                      },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF4F46E5),
                       foregroundColor: Colors.white,
@@ -435,3 +473,20 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     );
   }
 }
+
+//아이템타일? 모양 통일
+Widget _tile(Widget child) {
+  return Card(
+    color: Colors.white,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    margin: const EdgeInsets.only(bottom: 8),
+    shape: RoundedRectangleBorder(
+      side: BorderSide(color: Colors.grey.shade200),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+}
+

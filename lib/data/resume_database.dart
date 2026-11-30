@@ -119,4 +119,55 @@ class ResumeDatabase {
     );
   }
 
+  // 선택한 자소서에 면접 회차를 만들고 답변을 함께 저장한다.
+  static Future<void> saveInterviewSession(
+      String userId,
+      int resumeId,
+      List<Map<String, Object?>> records,
+      ) async {
+    final db = await open();
+
+    await db.transaction((txn) async {
+      final resumes = await txn.query(
+        'resumes',
+        columns: ['id'],
+        where: 'id = ? AND user_id = ?',
+        whereArgs: [resumeId, userId],
+      );
+
+      if (resumes.isEmpty) {
+        throw StateError('선택한 자소서를 찾을 수 없습니다.');
+      }
+
+      final sessionId = await txn.insert('interview_sessions', {
+        'resume_id': resumeId,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+
+      for (final record in records) {
+        await txn.insert('feedback_records', {
+          ...record,
+          'session_id': sessionId,
+        });
+      }
+    });
+  }
+
+  //로그인한 사용자가 선택한 자소서의 면접 기록을 불러온ㄷ
+  static Future<List<Map<String, Object?>>> getInterviewHistory(
+      String userId,
+      int resumeId,
+      ) async {
+    final db = await open();
+
+    return db.rawQuery('''
+    SELECT s.id AS session_id, s.created_at, f.question_no,
+           f.question, f.answer, f.feedback
+    FROM interview_sessions s
+    JOIN resumes r ON r.id = s.resume_id
+    JOIN feedback_records f ON f.session_id = s.id
+    WHERE r.user_id = ? AND r.id = ?
+    ORDER BY s.created_at DESC, s.id DESC, f.question_no ASC
+  ''', [userId, resumeId]);
+  }
 }
