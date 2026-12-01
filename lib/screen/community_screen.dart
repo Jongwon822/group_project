@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/community.dart';
+import 'package:group_project/data/network.dart';
 
 // 커뮤니티 화면 3개: 글 목록(하단 탭), 글 상세(본문, 좋아요, 댓글), 글쓰기/수정
 // 상세 화면과 글쓰기 화면은 이 파일 안에서만 쓰므로 private(_)으로 둠
@@ -92,13 +93,18 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Future<void> _refresh() async {
     try {
       await CommunityManager.refreshPosts();
+    } on NetworkException catch (e) {
+      // 네트워크 예외 시 network.dart의 공통 메시지 표시
+      if (!mounted) return;
+      _showSnackBar(context, e.message);
+      return;
     } catch (e) {
       if (!mounted) return;
       _showSnackBar(context, '새로고침하지 못했습니다. 인터넷 연결을 확인해 주세요.');
       return;
     }
     if (!mounted) return;
-    setState(() => _postsStream = CommunityManager.postsStream());
+    setState(() => _postsStream = CommunityManager.postsStream(verifyNetwork: false));
   }
 
   // 선택한 탭에 맞는 글만 남기기 (Firestore 복합 색인 없이 화면에서 필터)
@@ -157,7 +163,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 stream: _postsStream,
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
-                    return _buildMessage('글을 불러오지 못했습니다.');
+                    // NetworkException일 경우 e.message 출력
+                    final err = snapshot.error;
+                    final msg = err is NetworkException
+                        ? err.message
+                        : '글을 불러오지 못했습니다.';
+                    return _buildMessage(msg);
                   }
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
@@ -349,7 +360,10 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
   Future<void> _toggleLike(Post post) async {
     try {
       await CommunityManager.toggleLike(post, widget.ud);
-    } catch (e) {
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, e.message);
+    }catch (e) {
       if (!mounted) return;
       _showSnackBar(context, '좋아요를 처리하지 못했습니다.');
     }
@@ -375,6 +389,9 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       if (!mounted) return;
       Navigator.pop(context);
       _showSnackBar(context, '글을 삭제했습니다.');
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, e.message);
     } catch (e) {
       if (!mounted) return;
       _showSnackBar(context, '글을 삭제하지 못했습니다. 다시 시도해 주세요.');
@@ -394,6 +411,9 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       await CommunityManager.report(post, widget.ud);
       if (!mounted) return;
       _showSnackBar(context, '신고가 접수되었습니다.');
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, e.message);
     } catch (e) {
       if (!mounted) return;
       _showSnackBar(context, '신고하지 못했습니다. 다시 시도해 주세요.');
@@ -409,6 +429,9 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       await CommunityManager.addComment(post, widget.ud, text);
       if (!mounted) return;
       _commentController.clear();
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, e.message);
     } catch (e) {
       if (!mounted) return;
       _showSnackBar(context, '댓글을 등록하지 못했습니다.');
@@ -423,6 +446,9 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
     if (!ok) return;
     try {
       await CommunityManager.deleteComment(post, comment);
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      _showSnackBar(context, e.message);
     } catch (e) {
       if (!mounted) return;
       _showSnackBar(context, '댓글을 삭제하지 못했습니다.');
@@ -435,7 +461,12 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       stream: _postStream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return _buildMessageScaffold('글을 불러오지 못했습니다.');
+          // NetworkException일 경우 e.message 출력
+          final err = snapshot.error;
+          final msg = err is NetworkException
+              ? err.message
+              : '글을 불러오지 못했습니다.';
+          return _buildMessageScaffold(msg);
         }
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
@@ -463,6 +494,27 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
                 child: StreamBuilder<List<Comment>>(
                   stream: _commentsStream,
                   builder: (context, commentSnapshot) {
+                    // 댓글 불러오기 네트워크/서버 에러 분기 처리
+                    if (commentSnapshot.hasError) {
+                      final err = commentSnapshot.error;
+                      final msg = err is NetworkException
+                          ? err.message
+                          : '댓글을 불러오지 못했습니다.';
+                      return ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          _buildPostBody(post),
+                          const Divider(height: 32),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Text(
+                              msg,
+                              style: const TextStyle(color: Colors.red),
+                            ),
+                          ),
+                        ],
+                      );
+                    }
                     final List<Comment> comments = commentSnapshot.data ?? [];
                     return ListView(
                       padding: const EdgeInsets.all(16),
@@ -706,6 +758,11 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
       }
       if (!mounted) return;
       Navigator.pop(context);
+    } on NetworkException catch (e) {
+      // 네트워크 예외 시 network.dart 공통 메시지 표시
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showSnackBar(context, e.message);
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
