@@ -268,6 +268,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         });
         return;
       }
+      Navigator.pop(context);
     } on NetworkException catch (e) {
       if (!mounted) return;
 
@@ -277,7 +278,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         errorMessage = e.message;
       });
 
-      Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       setState(() {

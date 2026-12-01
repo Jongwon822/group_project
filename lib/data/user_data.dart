@@ -243,6 +243,18 @@ class UserManager {
   static final CollectionReference _usersRef =
       FirebaseFirestore.instance.collection('users');
 
+  // 네트워크 장기 단절 감지용 상태 및 콜백
+  static int _verifyFailCount = 0;
+  static bool _isNetworkWarningShown = false;
+  static bool _isVerifyingSession = false;
+  static void Function(bool isOffline)? onNetworkStatusChanged;
+
+  // 로그인/로그아웃 시 네트워크 경고 상태 초기화
+  static void resetNetworkStatus() {
+    _verifyFailCount = 0;
+    _isNetworkWarningShown = false;
+  }
+
   // [동시로그인-후속우선] 새 고유 세션 ID 생성 및 로컬 저장
   static Future<String> issueNewSessionId() async {
     final randomPart = Random.secure().nextInt(1 << 32).toRadixString(16);
@@ -272,6 +284,8 @@ class UserManager {
   // [동시로그인-후속우선] Firestore의 activeSessionId와 내 세션 ID 비교
   // 반환값: true = 세션 유효, false = 다른 기기에서 후속 로그인하여 내 세션이 무효화됨
   static Future<bool> verifySession() async {
+    if (_isVerifyingSession) return true; // 타이머와 앱 복귀 호출 중복 방지
+
     final user = currentUser;
     if (user == null) return false;
 
@@ -279,14 +293,18 @@ class UserManager {
     if (localSessionId == null || localSessionId.isEmpty) {
       return false;
     }
+    _isVerifyingSession = true;
 
     try {
-      final doc = await Network.run(() => _usersRef.doc(user.id).get());
-      ;
-      if (!doc.exists || doc.data() == null) {
-        return false;
-      }
+      final doc = await Network.run(() =>
+          _usersRef.doc(user.id).get(const GetOptions(source: Source.server)));
 
+      // 통신 성공 시 실패 카운터 초기화 및 오프라인 배너 해제
+      _verifyFailCount = 0;
+      if (_isNetworkWarningShown) {
+        _isNetworkWarningShown = false;
+        onNetworkStatusChanged?.call(false);
+      }
       final rawData = doc.data();
       if (!doc.exists || rawData == null) {
         return false;
@@ -303,23 +321,44 @@ class UserManager {
       return isValid;
     } catch (e) {
       log('세션 검증 중 오류 또는 타임아웃 발생(네트워크 일시 오류 허용): $e');
-      // 시연 중 일시적 네트워크 오류로 강제 로그아웃되는 것을 막기 위해 true 반환
+
+      // 3회 연속 실패(약 30초) 시 1회만 오프라인 상태 콜백 호출
+      if (_verifyFailCount >= 3 && !_isNetworkWarningShown) {
+        _isNetworkWarningShown = true;
+        onNetworkStatusChanged?.call(true);
+      }
+      // 일시적 네트워크 오류로 강제 로그아웃되는 것을 막기 위해 true 반환
       return true;
+    } finally {
+      _isVerifyingSession = false;
     }
   }
 
   // [동시로그인-후속우선] 로그인 성공 시 새 세션 발급 + Firestore 문서에 activeSessionId 저장
-  static Future<void> activateSessionForUser(UserData user) async {
+  static Future<bool> activateSessionForUser(UserData user) async {
     final newSessionId = await issueNewSessionId();
     user.activeSessionId = newSessionId;
     currentUser = user;
-    await save(user);
+    return save(user);
+  }
+
+  // 로그인용: 내 문서 1건만 서버에서 읽기 (없으면 null, 네트워크 문제면 NetworkException)
+  static Future<UserData?> fetchUser(String id) async {
+    final doc = await Network.run(
+        () => _usersRef.doc(id).get(const GetOptions(source: Source.server)));
+    final rawData = doc.data();
+    if (!doc.exists || rawData == null) return null;
+    final ud = UserData.fromJson(Map<String, dynamic>.from(rawData as Map));
+    uds.removeWhere((u) => u.id == ud.id);
+    uds.add(ud);
+    return ud;
   }
 
   // Firebase에서 전체 유저 문서를 불러와 uds에 저장 (로그인 시도 / 계정 찾기 시 호출)
   static Future<void> load() async {
     try {
-      final snapshot = await Network.run(() => _usersRef.get());
+      final snapshot = await Network.run(
+          () => _usersRef.get(const GetOptions(source: Source.server)));
       uds = snapshot.docs
           .where((doc) => doc.data() != null)
           .map((doc) => UserData.fromJson(
@@ -354,18 +393,20 @@ class UserManager {
   }
 
   // uds 내용으로 json 파일 덮어쓰기
-  static Future<void> save([UserData? target]) async {
+  static Future<bool> save([UserData? target]) async {
     final UserData? userToSave = target ?? currentUser;
     if (userToSave == null) {
       log('save 건너뜀: 저장할 대상 UserData(target 또는 currentUser)가 없습니다.');
-      return;
+      return false;
     }
 
     try {
       await Network.run(
           () => _usersRef.doc(userToSave.id).set(userToSave.toJson()));
+      return true;
     } catch (e) {
       log('Firebase save 실패 또는 타임아웃, $e');
+      return false;
     }
   }
 
@@ -373,7 +414,8 @@ class UserManager {
   static Future<bool> add(UserData ud) async {
     try {
       final docRef = _usersRef.doc(ud.id);
-      final existing = await Network.run(() => docRef.get());
+      final existing = await Network.run(
+          () => docRef.get(const GetOptions(source: Source.server)));
 
       // 이미 존재하는 이메일이면 덮어쓰지 않고 false 반환
       if (existing.exists) {
@@ -394,15 +436,17 @@ class UserManager {
   }
 
   // Firebase에서 해당 id의 개별 문서 삭제 및 캐시 제거
-  static Future<void> delete(String id) async {
+  static Future<bool> delete(String id) async {
     try {
       await Network.run(() => _usersRef.doc(id).delete());
       uds.removeWhere((ud) => ud.id == id);
       if (currentUser?.id == id) {
         currentUser = null;
       }
+      return true;
     } catch (e) {
       log('Firebase delete 실패 또는 타임아웃, $e');
+      return false;
     }
   }
 }

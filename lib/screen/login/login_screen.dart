@@ -3,6 +3,7 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/screen/login/register_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:group_project/screen/login/id_password_finder_screen.dart';
+import 'package:group_project/data/network.dart';
 
 // 비밀번호 찾기 기능 미완성, 다이어로그로 할지 고민중
 
@@ -115,39 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   width: 300,
                   height: 48,
                   child: ElevatedButton(
-                    onPressed: _isLoading
-                        ? null
-                        : () async {
-                            FocusScope.of(context).unfocus();
-                            setState(() {
-                              _isLoading = true;
-                              errorMessage = '';
-                            });
-                            final String checkResult = await _loginCheck();
-                            if (!mounted) return;
-
-                            if (checkResult == '') {
-                              // 로그인 성공 시 새 세션 발급 및 Firestore 반영
-                              final matchedUser = UserManager.uds.firstWhere(
-                                (u) => u.id == _email.text.trim(),
-                              );
-                              await UserManager.activateSessionForUser(
-                                  matchedUser);
-                              await _savedAutoLogin(autoLogin);
-
-                              if (!mounted) return;
-                              setState(() {
-                                _isLoading = false;
-                                errorMessage = '';
-                              });
-                              widget.login(matchedUser.id);
-                            } else {
-                              setState(() {
-                                _isLoading = false;
-                                errorMessage = checkResult;
-                              });
-                            }
-                          },
+                    onPressed: _isLoading ? null : _onLoginPressed,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.black,
                       elevation: 0,
@@ -310,11 +279,39 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // 로그인 했을 때 autoLogin이 true라면
-  Future<void> _savedAutoLogin(bool autoLogin) async {
+  Future<void> _onLoginPressed() async {
+    FocusScope.of(context).unfocus();
+    final email = _email.text.trim();
+    final password = _password.text;
+
+    setState(() {
+      _isLoading = true;
+      errorMessage = '';
+    });
+
+    String result = await _loginCheck(email, password);
+    if (result.isEmpty) {
+      final user = UserManager.uds.firstWhere((u) => u.id == email);
+      if (await UserManager.activateSessionForUser(user)) {
+        await _savedAutoLogin(autoLogin, email);
+      } else {
+        result = 'Failed to connect to server. Please try again.';
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      errorMessage = result;
+    });
+    if (result.isEmpty) widget.login(email);
+  }
+
+  // [수정] 매개변수 String email 추가 및 _email.text 대신 trim된 email 저장
+  Future<void> _savedAutoLogin(bool autoLogin, String email) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     if (autoLogin) {
-      await prefs.setString('id', _email.text);
+      await prefs.setString('id', email); // [수정] _email.text -> email
       await prefs.setBool('autoLogin', true);
     } else {
       await prefs.setBool('autoLogin', false);
@@ -322,23 +319,23 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<String> _loginCheck() async {
+  // [수정] UserManager.load() 대신 UserManager.fetchUser(email) 호출 및 NetworkException 처리
+  Future<String> _loginCheck(String email, String password) async {
+    if (email.isEmpty || password.isEmpty) {
+      return 'Please enter your email and password.';
+    }
+
+    UserData? ud;
     try {
-      await UserManager.load();
-    } catch (e) {
+      ud = await UserManager.fetchUser(email);
+    } on NetworkException catch (e) {
+      return e.message;
+    } catch (_) {
       return 'Failed to connect to server. Please try again.';
     }
 
-    final String inputEmail = _email.text.trim();
-    UserData? ud =
-        UserManager.uds.where((ud) => ud.id == inputEmail).firstOrNull;
-
-    if (ud == null) {
-      return 'No account found with this email.';
-    }
-    if (ud.password != _password.text) {
-      return 'Incorrect password.';
-    }
+    if (ud == null) return 'No account found with this email.';
+    if (ud.password != password) return 'Incorrect password.';
     return '';
   }
 }

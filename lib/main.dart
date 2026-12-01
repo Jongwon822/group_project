@@ -85,6 +85,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   UserData? ud;
   late bool autoLog;
   Timer? _sessionTimer; // 주기적 세션 체크 타이머
+  bool _isOffline = false; // 전역 오프라인 배너 표시 여부
 
   // 처음 생성될때는 외부값 가져오고 이후에는 autoLog로 사용
   // final로 선언하고 받아오면 값 변경이 안됨
@@ -98,6 +99,22 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     UserManager.onSessionExpired = () {
       if (!mounted || ud == null) return;
       _Logout(showExpiredMessage: true);
+    };
+
+    // 오프라인 상태 변화 수신
+    UserManager.onNetworkStatusChanged = (isOffline) {
+      if (!mounted) return;
+      setState(() {
+        _isOffline = isOffline;
+      });
+      if (!isOffline) {
+        _scaffoldMessengerKey.currentState?.showSnackBar(
+          const SnackBar(
+            content: Text('The network connection has been restored.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
     };
 
     autoLog = widget.initAutoLog;
@@ -141,23 +158,28 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     _stopSessionWatcher();
+    UserManager.onNetworkStatusChanged = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
 // 해당 이메일을 가진 UserData 객체를 ud에 저장
   void _Login(String id) {
+    UserManager.resetNetworkStatus();
     setState(() {
       ud = UserManager.uds
           .firstWhere((ud) => ud.id == id); // ud에 id로 검색해서 찾은 객체를 할당
       UserManager.currentUser = ud;
+      _isOffline = false;
     });
+    _startSessionWatcher();
   }
 
 // ud = null 로 설정
   void _Logout({bool showExpiredMessage = false}) {
     _stopSessionWatcher();
     // 현재 기기가 최신 세션을 점유 중이었다면 Firestore의 activeSessionId도 비워줌
+    UserManager.resetNetworkStatus();
     final loggingOutUser = ud;
     if (!showExpiredMessage &&          // 만료로 쫓겨난 경우에는 저장하지 않음
         loggingOutUser != null &&
@@ -168,6 +190,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     setState(() {
       ud = null;
       autoLog = false;
+      _isOffline = false;
       UserManager.currentUser = null;
     });
 
@@ -183,7 +206,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     if (showExpiredMessage) {
       _scaffoldMessengerKey.currentState?.showSnackBar(
         const SnackBar(
-          content: Text('다른 기기에서 로그인하여 현재 세션이 종료되었습니다.'),
+          content: Text('Your session ended due to a login on another device.'),
         ),
       );
     }
@@ -199,6 +222,43 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           scaffoldBackgroundColor: Colors.white,
           useMaterial3: true,
         ),
+        // 모든 화면 최상단에 오프라인 배너를 띄우는 전역 builder
+        builder: (context, child) {
+          return Column(
+            children: [
+              if (_isOffline)
+                Material(
+                  color: const Color(0xFFD97706), // 주황색 경고 배너
+                  child: SafeArea(
+                    bottom: false,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.wifi_off, color: Colors.white, size: 16),
+                          SizedBox(width: 8),
+                          Text(
+                            'Unstable connection. Some features may be unavailable.',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              Expanded(child: child ?? const SizedBox.shrink()),
+            ],
+          );
+        },
         home: ud != null
             ? ud!.userSettings.firstSetting
                 ? JobCategoryScreen(
