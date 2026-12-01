@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'user_data.dart';
 import 'open_router.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:group_project/data/network.dart';
 
 // ------- AI 사용 코드 ------
 // 공공 API 원본 데이터를 임시로 담는 내부 모델
@@ -60,20 +61,20 @@ class _RawJobPosting {
       title: json['title']?.toString() ?? 'Untitled',
       jobCategory: json['category']?.toString() ?? 'Any Role',
       career: 'Any Experience',
-      startPeriod: _parseDate(json['publication_date']?.toString(), fallback: now),
+      startPeriod:
+          _parseDate(json['publication_date']?.toString(), fallback: now),
       endPeriod: now.add(const Duration(days: 30)),
     );
   }
 
-
   // OpenRouter에 토큰을 아껴 보내기 위한 경량 Map
   Map<String, String> toSummaryMap() => {
-    'id': id,
-    'company': company,
-    'title': title,
-    'job': jobCategory,
-    'career': career,
-  };
+        'id': id,
+        'company': company,
+        'title': title,
+        'job': jobCategory,
+        'career': career,
+      };
 
   // user_data.dart의 Announcement 모델로 변환
   Announcement toAnnouncement() {
@@ -97,13 +98,16 @@ class _RawJobPosting {
 }
 
 class JobRecommendationService {
-
   // 발급받은 서울 열린데이터광장 인증키 입력
   static String get _seoulApiKey => dotenv.env['SEOUL_API_KEY'] ?? '';
   static const String _serviceName = 'GetJobInfo';
 
   // 서울시 공공 api key로 채용정보 불러오기
   static Future<List<_RawJobPosting>> _fetchPublicJobs({int count = 20}) async {
+    if (!await Network.isOnline()) {
+      throw Network.offline;
+    }
+
     try {
       if (_seoulApiKey.isEmpty || _seoulApiKey.contains('여기에_발급받은')) {
         throw Exception('서울시 API 키 미설정');
@@ -119,12 +123,15 @@ class JobRecommendationService {
 
       if (response.statusCode == 200) {
         final decoded = jsonDecode(rawBody);
-        final serviceData = decoded is Map<String, dynamic> ? decoded[_serviceName] : null;
+        final serviceData =
+            decoded is Map<String, dynamic> ? decoded[_serviceName] : null;
 
-        if (serviceData != null && serviceData['RESULT']?['CODE'] == 'INFO-000') {
+        if (serviceData != null &&
+            serviceData['RESULT']?['CODE'] == 'INFO-000') {
           final List<dynamic> rows = serviceData['row'] ?? [];
           final jobs = rows
-              .map((e) => _RawJobPosting.fromSeoulJson(e as Map<String, dynamic>))
+              .map((e) =>
+                  _RawJobPosting.fromSeoulJson(e as Map<String, dynamic>))
               .where((job) => job.id.isNotEmpty)
               .toList();
           if (jobs.isNotEmpty) return jobs;
@@ -139,7 +146,12 @@ class JobRecommendationService {
     return _fetchFallbackJobs(limit: count);
   }
 
-  static Future<List<_RawJobPosting>> _fetchFallbackJobs({int limit = 20}) async {
+  static Future<List<_RawJobPosting>> _fetchFallbackJobs(
+      {int limit = 20}) async {
+    if (!await Network.isOnline()) {
+      throw Network.offline;
+    }
+
     final uri = Uri.parse('https://remotive.com/api/remote-jobs?limit=$limit');
     final response = await http.get(uri).timeout(const Duration(seconds: 15));
 
@@ -157,9 +169,12 @@ class JobRecommendationService {
 
   // 현재 유저의 UserSettings를 기반으로 AI가 적합한 공고를 선별해 ancList에 저장
   static Future<int> syncRecommendedJobs(
-      UserData ud, {
-        bool clearExisting = false, // 설정 변경 시 true로 전달
-      }) async {
+    UserData ud, {
+    bool clearExisting = false, // 설정 변경 시 true로 전달
+  }) async {
+    if (!await Network.isOnline()) {
+      throw Network.offline;
+    }
     // 공공기관 API에서 최신 공고 40건 조회
     final rawJobs = await _fetchPublicJobs(count: 40);
     if (rawJobs.isEmpty) return 0;
@@ -214,7 +229,7 @@ ${jsonEncode(rawJobs.map((j) => j.toSummaryMap()).toList())}
 
     // 초기화했거나 새로 추가된 내역이 있으면 로컬 JSON에 저장
     if (clearExisting || addedCount > 0) {
-      await UserManager.save();
+      await UserManager.save(ud);
     }
 
     return addedCount;

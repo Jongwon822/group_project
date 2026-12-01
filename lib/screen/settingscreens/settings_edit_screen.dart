@@ -76,7 +76,19 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
       scienceJobs: _scienceJobs,
       companies: _companies,
     );
-    await UserManager.save();
+
+    if (!await UserManager.save(widget.ud)) {
+      widget.ud.userSettings = oldSettings; // 실패 → 원래 설정으로 되돌림
+
+      if (!mounted) return;
+
+      setState(() => _saving = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(
+            'Could not save your settings. Please check your internet connection.'),
+      ));
+    }
 
     // 직군 또는 관심 기업이 바뀐 경우에만 AI 맞춤 공고 새로 뽑기
     if (shouldRefreshJobs) {

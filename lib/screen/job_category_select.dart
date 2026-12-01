@@ -3,6 +3,7 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/screen/settingscreens/chip_editor.dart';
 import 'package:group_project/data/job_presets.dart';
 import 'package:group_project/data/job_recommendation.dart';
+import 'package:group_project/data/network.dart';
 
 class JobCategoryScreen extends StatefulWidget {
   final ValueChanged<String> login;
@@ -31,10 +32,23 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
   Future<void> _finish() async {
     if (_saving) return; // 두 번 눌림 방지
 
+    // 오프라인 상태면 설정 변경 및 API 대기(최대 25초) 없이 즉시 중단
+    if (!await Network.isOnline()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Network.offline.message)),
+      );
+      return;
+    }
+
     // 로딩바 보여주기 위한 화면 새로고침
     setState(() {
       _saving = true;
     });
+
+    // [수정] Firestore 저장 실패 시 롤백할 수 있도록 기존 상태 백업
+    final prevSettings = widget.ud.userSettings;
+    final prevAncList = List<Announcement>.from(widget.ud.ancList);
 
     widget.ud.userSettings = widget.ud.userSettings.copyWith(
       firstSetting: false, // 초기 세팅 완료
@@ -43,29 +57,50 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
       companies: _companies,
     );
 
+    int? addedCount;
+    bool saved = false;
     try {
-      final addedCount = await JobRecommendationService.syncRecommendedJobs(
-        widget.ud,
-        clearExisting: true,
-      );
+      try {
+        addedCount = await JobRecommendationService.syncRecommendedJobs(
+          widget.ud,
+          clearExisting: true,
+        );
+      } catch (e) {
+        addedCount = null;
+      }
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Settings saved, and $addedCount personalized ${addedCount == 1 ? 'job has' : 'jobs have'} been updated.')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Settings saved, but an error occurred while updating job recommendations.')),
-      );
+      saved = await UserManager.save(widget.ud);
+
+      if (!saved) {
+        widget.ud.userSettings = prevSettings;
+        widget.ud.ancList = prevAncList;
+      }
     } finally {
       if (mounted) {
         setState(() => _saving = false);
       }
     }
 
-    await UserManager.save();
     if (!mounted) return;
+
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Failed to save settings. Please check your network connection and try again.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final message = addedCount != null
+        ? 'Settings saved, and $addedCount personalized ${addedCount == 1 ? 'job has' : 'jobs have'} been updated.'
+        : 'Settings saved, but an error occurred while updating job recommendations.';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+
     widget.login(widget.ud.id); // 메인 화면 진입
   }
 
