@@ -147,6 +147,7 @@ class UserData {
   UserSettings userSettings;
   Map<String, String> resumeList;
   String? activeSessionId;
+  List<String> scrapedIds;
 
   //임시저장(앱 껐다키면 초기화 / 껐다켜도 유지되게 ?)
   // 아직 load, save에 반영되지 않은 사항임, 코드 추가 필요
@@ -169,12 +170,14 @@ class UserData {
       List<ScheduleItem>? scheduleList,
       Map<String, int>? companyColors,
       this.userSettings = const UserSettings(),
-      this.activeSessionId})
+      this.activeSessionId,
+      List<String>? scrapedIds})
       : ancList = ancList ?? [],
         certList = certList ?? [],
         resumeList = resumeList ?? {},
         scheduleList = scheduleList ?? [],
-        companyColors = companyColors ?? {};
+        companyColors = companyColors ?? {},
+        scrapedIds = scrapedIds ?? [];
 
   // Map으로 변환
   Map<String, dynamic> toJson() => {
@@ -188,6 +191,7 @@ class UserData {
         'companyColors': companyColors,
         'userSettings': userSettings.toJson(),
         'activeSessionId': activeSessionId,
+        'scrapedIds': scrapedIds
       };
 
   // UserData로 변환
@@ -223,6 +227,9 @@ class UserData {
           : const UserSettings(),
       // json에 값이 없어도 기본값으로
       activeSessionId: json['activeSessionId'] as String?,
+      scrapedIds: json['scrapedIds'] != null
+          ? List<String>.from(json['scrapedIds'] as List)
+          : [],
     );
   }
 }

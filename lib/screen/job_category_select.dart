@@ -57,16 +57,23 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
       companies: _companies,
     );
 
+    String? recommendError;
     int? addedCount;
     bool saved = false;
+
     try {
       try {
         addedCount = await JobRecommendationService.syncRecommendedJobs(
           widget.ud,
-          clearExisting: true,
+          saveToDb: false,
         );
+      } on NetworkException catch (e) {
+        addedCount = null;
+        recommendError = e.message;
       } catch (e) {
         addedCount = null;
+        recommendError =
+        'Settings saved, but an error occurred while updating job recommendations.';
       }
 
       saved = await UserManager.save(widget.ud);
@@ -96,7 +103,8 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
 
     final message = addedCount != null
         ? 'Settings saved, and $addedCount personalized ${addedCount == 1 ? 'job has' : 'jobs have'} been updated.'
-        : 'Settings saved, but an error occurred while updating job recommendations.';
+        : (recommendError ??
+        'Settings saved, but an error occurred while updating job recommendations.');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );

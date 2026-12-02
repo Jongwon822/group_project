@@ -8,6 +8,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'dart:async';
+import 'package:group_project/data/job_recommendation.dart';
 
 // 로그아웃 후 로그인 화면에서 안내 메시지를 보여주기 위한 전역 키
 final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
@@ -19,6 +20,8 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  await JobRecommendationService.seedMockJobsToDb();
 
   // .env 파일 로드
   try {

@@ -6,6 +6,7 @@ import 'chip_editor.dart';
 import 'package:group_project/data/job_presets.dart';
 import 'package:group_project/data/job_recommendation.dart';
 import 'dart:developer';
+import 'package:group_project/data/network.dart';
 
 //widget selectedChip, addChip,sectionTitle, style button들로 기존 버튼들을 몇몇 widget으로 뭉쳣습니다.
 //
@@ -56,6 +57,15 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
 
   Future<void> _save() async {
     if (_saving) return;
+
+    if (!await Network.isOnline()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Network.offline.message)),
+      );
+      return;
+    }
+
     setState(() => _saving = true); // 두 번 누릴때, 두번 실행하는 것 을 방지합니다.
 
     final oldSettings = widget.ud.userSettings;
@@ -77,43 +87,65 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
       companies: _companies,
     );
 
-    if (!await UserManager.save(widget.ud)) {
-      widget.ud.userSettings = oldSettings; // 실패 → 원래 설정으로 되돌림
+    try {
+      // 설정 Firestore에 저장
+      if (!await UserManager.save(widget.ud)) {
+        widget.ud.userSettings = oldSettings;
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+            'Could not save your settings. Please check your internet connection.',
+          ),
+        ));
+        return; // 저장 실패 시 추천 갱신 및 화면 닫기 중단
+      }
 
-      if (!mounted) return;
-
-      setState(() => _saving = false);
-
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text(
-            'Could not save your settings. Please check your internet connection.'),
-      ));
-    }
-
-    // 직군 또는 관심 기업이 바뀐 경우에만 AI 맞춤 공고 새로 뽑기
-    if (shouldRefreshJobs) {
-      try {
-        final addedCount = await JobRecommendationService.syncRecommendedJobs(
-          widget.ud,
-          clearExisting: true,
-        );
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('맞춤 채용 공고 $addedCount건이 갱신되었습니다.')),
+      // 2. 직군 또는 관심 기업 변경 시 DB 전체 공고에서 AI 추천 후 덮어쓰기
+      if (shouldRefreshJobs) {
+        try {
+          final addedCount = await JobRecommendationService.syncRecommendedJobs(
+            widget.ud,
+            saveToDb: true,
           );
-        }
-      } catch (e) {
-        log('$e');
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('설정은 저장되었으나 공고 추천 중 오류가 발생했습니다.')),
-          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('$addedCount new job matches available'),
+              ),
+            );
+          }
+        } on NetworkException catch (e) {
+          log('추천 공고 갱신 네트워크 오류: $e');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  "Settings saved, but couldn't refresh jobs due to a network error (${e.message}).",
+                ),
+              ),
+            );
+          }
+        } catch (e) {
+          log('추천 공고 갱신 오류: $e');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Settings saved, but an error occurred while updating job recommendations.',
+                ),
+              ),
+            );
+          }
         }
       }
-    }
 
-    if (!mounted) return;
-    Navigator.pop(context, true);
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
   }
 
   Widget _styleButton(FeedbackStyle f) {

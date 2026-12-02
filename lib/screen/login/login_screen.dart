@@ -61,13 +61,32 @@ class _LoginScreenState extends State<LoginScreen> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Colors.grey),
                   ),
-                  child: TextField(
-                    maxLength: 20,
-                    controller: _email,
-                    decoration: const InputDecoration(
-                      hintText: 'Enter your email',
-                      border: InputBorder.none,
-                    ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          maxLength: 30,
+                          controller: _email,
+                          decoration: const InputDecoration(
+                            hintText: 'Enter your email',
+                            border: InputBorder.none,
+                            counterText: '',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _email,
+                        builder: (context, value, _) {
+                          return Text(
+                            '${value.text.length}/30',
+                            style: const TextStyle(
+                              fontSize: 12,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -79,14 +98,33 @@ class _LoginScreenState extends State<LoginScreen> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Colors.grey),
                   ),
-                  child: TextField(
-                    maxLength: 20,
-                    obscureText: true,
-                    controller: _password,
-                    decoration: const InputDecoration(
-                      hintText: 'Enter your password',
-                      border: InputBorder.none,
-                    ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          maxLength: 20,
+                          obscureText: true,
+                          controller: _password,
+                          decoration: const InputDecoration(
+                            hintText: 'Enter your password',
+                            border: InputBorder.none,
+                            counterText: '',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _password,
+                        builder: (context, value, _) {
+                          return Text(
+                            '${value.text.length}/20',
+                            style: const TextStyle(
+                              fontSize: 12,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(

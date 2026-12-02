@@ -200,7 +200,7 @@ class HomeScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade200, width: 1.5),
       ),
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.symmetric(horizontal: 18,vertical: 14),
       child: Column(
         // 박스 안에 세로로 내용 배치
         crossAxisAlignment: CrossAxisAlignment.start,

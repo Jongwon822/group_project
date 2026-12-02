@@ -78,13 +78,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Colors.grey),
                   ),
-                  child: TextField(
-                    maxLength: 20,
-                    controller: _name,
-                    decoration: const InputDecoration(
-                      hintText: 'Enter your name',
-                      border: InputBorder.none,
-                    ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          maxLength: 20,
+                          controller: _name,
+                          decoration: const InputDecoration(
+                            hintText: 'Enter your name',
+                            border: InputBorder.none,
+                            counterText: '',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _name,
+                        builder: (context, value, _) {
+                          return Text(
+                            '${value.text.length}/20',
+                            style: const TextStyle(
+                              fontSize: 12,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -96,13 +115,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Colors.grey),
                   ),
-                  child: TextField(
-                    maxLength: 20,
-                    controller: _email,
-                    decoration: const InputDecoration(
-                      hintText: 'Enter your email',
-                      border: InputBorder.none,
-                    ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          maxLength: 30,
+                          controller: _email,
+                          decoration: const InputDecoration(
+                            hintText: 'Enter your email',
+                            border: InputBorder.none,
+                            counterText: '',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _email,
+                        builder: (context, value, _) {
+                          return Text(
+                            '${value.text.length}/30',
+                            style: const TextStyle(
+                              fontSize: 12,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -114,13 +152,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Colors.grey),
                   ),
-                  child: TextField(
-                    maxLength: 20,
-                    controller: _password1,
-                    decoration: const InputDecoration(
-                      hintText: 'Enter your password',
-                      border: InputBorder.none,
-                    ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          maxLength: 20,
+                          obscureText: true,
+                          controller: _password1,
+                          decoration: const InputDecoration(
+                            hintText: 'Enter your password',
+                            border: InputBorder.none,
+                            counterText: '',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _password1,
+                        builder: (context, value, _) {
+                          return Text(
+                            '${value.text.length}/20',
+                            style: const TextStyle(
+                              fontSize: 12,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -132,13 +190,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Colors.grey),
                   ),
-                  child: TextField(
-                    maxLength: 20,
-                    controller: _password2,
-                    decoration: const InputDecoration(
-                      hintText: 'Confirm password',
-                      border: InputBorder.none,
-                    ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          maxLength: 20,
+                          obscureText: true,
+                          controller: _password2,
+                          decoration: const InputDecoration(
+                            hintText: 'Confirm your password',
+                            border: InputBorder.none,
+                            counterText: '',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _password2,
+                        builder: (context, value, _) {
+                          return Text(
+                            '${value.text.length}/20',
+                            style: const TextStyle(
+                              fontSize: 12,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(

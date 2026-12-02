@@ -125,13 +125,33 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: Colors.grey),
           ),
-          child: TextField(
-            maxLength: 20,
-            controller: _text1,
-            decoration: const InputDecoration(
-              hintText: 'Enter your name',
-              border: InputBorder.none,
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  maxLength: 20,
+                  obscureText: true,
+                  controller: _text1,
+                  decoration: const InputDecoration(
+                    hintText: 'Enter your name',
+                    border: InputBorder.none,
+                    counterText: '',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _text1,
+                builder: (context, value, _) {
+                  return Text(
+                    '${value.text.length}/20',
+                    style: const TextStyle(
+                      fontSize: 12,
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 10),
@@ -143,13 +163,33 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: Colors.grey),
           ),
-          child: TextField(
-            maxLength: 20,
-            controller: _text2,
-            decoration: InputDecoration(
-              hintText: hintText,
-              border: InputBorder.none,
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  maxLength: 20,
+                  obscureText: true,
+                  controller: _text2,
+                  decoration: InputDecoration(
+                    hintText: hintText,
+                    border: InputBorder.none,
+                    counterText: '',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _text2,
+                builder: (context, value, _) {
+                  return Text(
+                    title == 'Find Email' ? '${value.text.length}/20' : '${value.text.length}/30',
+                    style: const TextStyle(
+                      fontSize: 12,
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
         const SizedBox(
