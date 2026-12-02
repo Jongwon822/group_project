@@ -3,6 +3,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart' as fs;
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
+import 'package:group_project/data/network.dart';
+
 
 //혹시 db파일 열어보고싶으면 VS Code에 SQLite Viewer 설치하면됨
 //editing screen에서 자소서 저장하면 resumes 테이블에 추가됨
@@ -176,6 +179,18 @@ class ResumeDatabase {
   ''', [userId, resumeId]);
   }
 
+  // Firestore의 연결 및 응답 오류를 팀의 공통 네트워크 메시지로 전달한다.
+  static Future<T> _runFirestore<T>(Future<T> Function() request) async {
+    try {
+      return await Network.run(request);
+    } on FirebaseException catch (e) {
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw Network.noResponse;
+      }
+      rethrow;
+    }
+  }
+
   // 같은 제목의 자소서를 갱신하면 true, 새로 저장하면 false를 반환한다.
   static Future<bool> saveResumeToFirestore({
     required String userId,
@@ -194,7 +209,7 @@ class ResumeDatabase {
       'edited_text': editedText,
     };
 
-    return db.runTransaction<bool>((txn) async {
+    return _runFirestore(() => db.runTransaction<bool>((txn) async {
       // 동시에 새 자소서를 저장하면 같은 제목이 있는지 다시 확인한다.
       await txn.get(owner);
 
@@ -223,7 +238,7 @@ class ResumeDatabase {
       );
 
       return false;
-    });
+    }));
   }
 
   // 로그인한 사용자가 Firestore에 저장한 자소서 목록을 불러온다.
@@ -231,12 +246,12 @@ class ResumeDatabase {
       String userId,
       ) async {
     final db = fs.FirebaseFirestore.instance;
-    final snapshot = await db
+    final snapshot = await _runFirestore(() => db
         .collection('resumeOwners')
         .doc(userId)
         .collection('resumes')
         .orderBy('created_at', descending: true)
-        .get(const fs.GetOptions(source: fs.Source.server));
+        .get(const fs.GetOptions(source: fs.Source.server)));
 
     return [
       for (final doc in snapshot.docs)
@@ -249,31 +264,45 @@ class ResumeDatabase {
     ];
   }
 
-  // 선택한 자소서에 면접 기록을 저장하고 연습 횟수를 1 늘린다.
-  static Future<void> saveInterviewSessionToFirestore(
+  // 사용자 ID와 자소서 ID로 해당 자소서의 Firestore 문서 참조를 만든다.
+  static fs.DocumentReference<Map<String, dynamic>> _resumeRef(
       String userId,
       String resumeId,
-      List<Map<String, Object?>> records,
-      ) async {
-    final db = fs.FirebaseFirestore.instance;
-
-    final resume = db
+      ) {
+    return fs.FirebaseFirestore.instance
         .collection('resumeOwners')
         .doc(userId)
         .collection('resumes')
         .doc(resumeId);
+  }
 
-    final session = resume.collection('interviews').doc();
+// 연습을 시작할 때 그 회차의 ID를 한 번 만든다.
+  static String newInterviewSessionId(String userId, String resumeId) =>
+      _resumeRef(userId, resumeId).collection('interviews').doc().id;
 
-    final batch = db.batch();
-    batch.set(session, {
-      'created_at': fs.FieldValue.serverTimestamp(),
-      'records': records,
-    });
-    batch.update(resume, {
-      'interview_count': fs.FieldValue.increment(1),
-    });
-    await batch.commit();
+// 면접 기록을 저장하고 횟수를 1 늘린다. 이미 저장된 회차면 건너뛴다.
+  static Future<void> saveInterviewSessionToFirestore(
+      String userId,
+      String resumeId,
+      List<Map<String, Object?>> records, {
+        required String sessionId,
+      }) async {
+    final db = fs.FirebaseFirestore.instance;
+    final resume = _resumeRef(userId, resumeId);
+    final session = resume.collection('interviews').doc(sessionId);
+
+    await _runFirestore(() => db.runTransaction<void>((txn) async {
+      final existing = await txn.get(session);
+      if (existing.exists) return;
+
+      txn.set(session, {
+        'created_at': fs.FieldValue.serverTimestamp(),
+        'records': records,
+      });
+      txn.update(resume, {
+        'interview_count': fs.FieldValue.increment(1),
+      });
+    }));
   }
 
   // 선택한 자소서의 지난 면접 기록을 최신순으로 불러온다.
@@ -281,16 +310,10 @@ class ResumeDatabase {
       String userId,
       String resumeId,
       ) async {
-    final db = fs.FirebaseFirestore.instance;
-
-    final snapshot = await db
-        .collection('resumeOwners')
-        .doc(userId)
-        .collection('resumes')
-        .doc(resumeId)
+    final snapshot = await _runFirestore(() => _resumeRef(userId, resumeId)
         .collection('interviews')
         .orderBy('created_at', descending: true)
-        .get(const fs.GetOptions(source: fs.Source.server));
+        .get(const fs.GetOptions(source: fs.Source.server)));
 
     final history = <Map<String, Object?>>[];
 

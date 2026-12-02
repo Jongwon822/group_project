@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/resume_database.dart';
+import 'package:group_project/data/network.dart';
 
 //임시데이터 넣어둠.
 //세부적인 디자인은 나중에 함
@@ -72,7 +73,12 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       future: _resumesFuture,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Center(child: Text('자소서를 불러오지 못했어요.'));
+          final error = snapshot.error;
+          return Center(
+            child: Text(
+              error is NetworkException ? error.message : '자소서를 불러오지 못했어요.',
+            ),
+          );
         }
 
         if (!snapshot.hasData) {
@@ -176,10 +182,17 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   Future<void> _startPractice() async {
     _textController1.clear();
 
+    final sessionId =
+    ResumeDatabase.newInterviewSessionId(widget.userId, widget.resumeId);
+
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute<bool>(
-        builder: (_) => _interviewPracticeScreen(widget.resumeId, widget.title),
+        builder: (_) => _interviewPracticeScreen(
+          widget.resumeId,
+          widget.title,
+          sessionId,
+        ),
       ),
     );
 
@@ -297,7 +310,10 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
       future: _history,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Text('면접 기록을 불러오지 못했어요.');
+          final error = snapshot.error;
+          return Text(
+            error is NetworkException ? error.message : '면접 기록을 불러오지 못했어요.',
+          );
         }
 
         final rows = snapshot.data;
@@ -351,7 +367,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   }
 
   //예시 질문 하나씩 보여 주고, 마지막 질문까지 마치면 이번 회차를 저장.
-  Widget _interviewPracticeScreen(String resumeId, String title) {
+  Widget _interviewPracticeScreen(String resumeId, String title, String sessionId,) {
     int index = 0;
     bool showFeedback = false;
     bool isSaving = false;
@@ -504,16 +520,22 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                               widget.userId,
                               resumeId,
                               records,
+                              sessionId: sessionId,
                             );
 
                             // 저장에 성공하면 지난 연습 화면에 목록을 갱신하라고 알린다.
                             if (context.mounted) Navigator.pop(context, true);
-                          } catch (_) {
+                          } catch (e) {
                             if (!context.mounted) return;
 
                             setPracticeState(() => isSaving = false);
+
+                            final message = e is NetworkException
+                                ? e.message
+                                : '면접 기록을 저장하지 못했어요.';
+
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('면접 기록을 저장하지 못했어요.')),
+                              SnackBar(content: Text(message)),
                             );
                           }
 

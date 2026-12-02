@@ -3,6 +3,7 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/open_router.dart';
 
 import 'package:group_project/data/resume_database.dart';
+import 'package:group_project/data/network.dart';
 
 /* 임시로 만든 open_router로 AI사용하게 만들어놨음
 디자인 및 세부사항은 수정해줄것 -> 해봄
@@ -117,7 +118,8 @@ class _EditingScreenState extends State<EditingScreen> {
         ),
         centerTitle: true,
       ),
-      body: LayoutBuilder(//입력칸 높이 자동 조절
+      body: LayoutBuilder(
+        //입력칸 높이 자동 조절
         builder: (context, c) {
           return SingleChildScrollView(
             child: SizedBox(
@@ -162,16 +164,17 @@ class _EditingScreenState extends State<EditingScreen> {
                               // 키보드 입력 막고 선택만 가능하게
                               menuStyle: const MenuStyle(
                                 backgroundColor:
-                                WidgetStatePropertyAll(Colors.white),
+                                    WidgetStatePropertyAll(Colors.white),
                                 //surfaceTintColor: WidgetStatePropertyAll(Colors.transparent), // 보라빛 틴트 제거
                               ),
                               inputDecorationTheme: const InputDecorationTheme(
                                 isDense: true,
-                                contentPadding: EdgeInsets.symmetric(horizontal: 8),
+                                contentPadding:
+                                    EdgeInsets.symmetric(horizontal: 8),
                                 border: InputBorder.none,
                               ),
                               dropdownMenuEntries: _itemList
-                              //.where((item) => item != _selectedJob) // 선택된 항목 제외
+                                  //.where((item) => item != _selectedJob) // 선택된 항목 제외
                                   .map((String item) {
                                 return DropdownMenuEntry<String>(
                                     value: item, label: item);
@@ -194,13 +197,12 @@ class _EditingScreenState extends State<EditingScreen> {
                       children: [
                         const Expanded(
                             child: Text(
-                              '자기소개서',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            )
-                        ),
+                          '자기소개서',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        )),
                         // 이미 받은 결과가 있을 때만 버튼을 표시한다.
                         if (_textController2.text.trim().isNotEmpty)
                           Transform.translate(
@@ -209,23 +211,23 @@ class _EditingScreenState extends State<EditingScreen> {
                               onPressed: isAnyLoading
                                   ? null
                                   : () {
-                                Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(builder: _editResult),
-                                );
-                              },
+                                      Navigator.of(context).push<void>(
+                                        MaterialPageRoute<void>(
+                                            builder: _editResult),
+                                      );
+                                    },
                               style: TextButton.styleFrom(
                                 backgroundColor: Colors.transparent,
                                 foregroundColor: Colors.grey.shade700,
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
                               ),
                               child: const Text('이전 결과 보기'),
                             ),
                           ),
                       ],
                     ),
-
                     const SizedBox(height: 8),
-
                     Expanded(
                       child: Container(
                         decoration: BoxDecoration(
@@ -258,11 +260,12 @@ class _EditingScreenState extends State<EditingScreen> {
           );
         },
       ),
-
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          border: Border(top: BorderSide(color: Colors.grey.shade200),),
+          border: Border(
+            top: BorderSide(color: Colors.grey.shade200),
+          ),
         ),
         child: SafeArea(
           child: Padding(
@@ -286,9 +289,7 @@ class _EditingScreenState extends State<EditingScreen> {
                     child: const Text('전체 초기화', textAlign: TextAlign.center),
                   ),
                 ),
-
                 const SizedBox(width: 10),
-
                 Expanded(
                   flex: 2,
                   child: ElevatedButton(
@@ -358,6 +359,8 @@ class _EditingScreenState extends State<EditingScreen> {
       Navigator.of(context).push<void>(
         MaterialPageRoute<void>(builder: _editResult),
       );
+    } on NetworkException catch (e) {
+      _showSnackBar(e.message);
     } catch (e) {
       _showSnackBar('첨삭 요청 중 오류가 발생했습니다. 다시 시도해 주세요.');
     } finally {
@@ -409,7 +412,6 @@ class _EditingScreenState extends State<EditingScreen> {
           ),
         ),
       ),
-
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -536,10 +538,10 @@ class _EditingScreenState extends State<EditingScreen> {
             ? "'$resumeName' 자소서를 덮어썼습니다."
             : "'$resumeName' 자소서가 저장되었습니다.",
       );
+    } on NetworkException catch (e) {
+      _showSnackBar(e.message);
     } catch (_) {
       _showSnackBar('자소서를 저장하지 못했습니다. 다시 시도해 주세요.');
     }
   }
-
-
 }
