@@ -1,6 +1,8 @@
+/*
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+*/
 
 import 'package:cloud_firestore/cloud_firestore.dart' as fs;
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
@@ -11,6 +13,7 @@ import 'package:group_project/data/network.dart';
 //editing screen에서 자소서 저장하면 resumes 테이블에 추가됨
 
 class ResumeDatabase {
+  /*
   static Future<Database> open() async {
     // Windows와 Android에서 같은 SQLite 실행 방식을 사용한다.
     sqfliteFfiInit();
@@ -178,7 +181,7 @@ class ResumeDatabase {
     ORDER BY s.created_at DESC, s.id DESC, f.question_no ASC
   ''', [userId, resumeId]);
   }
-
+  */
   // Firestore의 연결 및 응답 오류를 팀의 공통 네트워크 메시지로 전달한다.
   static Future<T> _runFirestore<T>(Future<T> Function() request) async {
     try {
