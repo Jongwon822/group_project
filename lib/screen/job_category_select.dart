@@ -4,6 +4,7 @@ import 'package:group_project/screen/settingscreens/chip_editor.dart';
 import 'package:group_project/data/job_presets.dart';
 import 'package:group_project/data/job_recommendation.dart';
 import 'package:group_project/data/network.dart';
+import 'package:group_project/utils/block_overlay.dart';
 
 class JobCategoryScreen extends StatefulWidget {
   final ValueChanged<String> login;
@@ -28,67 +29,74 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
     setState(() => target.add(v));
   }
 
+  @override
+  void dispose() {
+    clearTouchBlock(context);
+    super.dispose();
+  }
+
 // 마지막 페이지 '저장하기'
   Future<void> _finish() async {
-    if (_saving) return; // 두 번 눌림 방지
+    if (_saving) return;
 
-    // 오프라인 상태면 설정 변경 및 API 대기(최대 25초) 없이 즉시 중단
-    if (!await Network.isOnline()) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(Network.offline.message)),
-      );
-      return;
-    }
-
-    // 로딩바 보여주기 위한 화면 새로고침
-    setState(() {
-      _saving = true;
-    });
-
-    // [수정] Firestore 저장 실패 시 롤백할 수 있도록 기존 상태 백업
-    final prevSettings = widget.ud.userSettings;
-    final prevAncList = List<Announcement>.from(widget.ud.ancList);
-
-    widget.ud.userSettings = widget.ud.userSettings.copyWith(
-      firstSetting: false, // 초기 세팅 완료
-      humanitiesJobs: _humanitiesJobs, // 문과
-      scienceJobs: _scienceJobs, // 이과
-      companies: _companies,
-    );
+    setState(() => _saving = true);
+    touchBlock(context, true);
 
     String? recommendError;
     int? addedCount;
     bool saved = false;
+    bool isOffline = false;
 
     try {
-      try {
-        addedCount = await JobRecommendationService.syncRecommendedJobs(
-          widget.ud,
-          saveToDb: false,
+      if (!await Network.isOnline()) {
+        isOffline = true;
+      } else {
+        final prevSettings = widget.ud.userSettings;
+        final prevAncList = List<Announcement>.from(widget.ud.ancList);
+
+        widget.ud.userSettings = widget.ud.userSettings.copyWith(
+          firstSetting: false,
+          humanitiesJobs: _humanitiesJobs,
+          scienceJobs: _scienceJobs,
+          companies: _companies,
         );
-      } on NetworkException catch (e) {
-        addedCount = null;
-        recommendError = e.message;
-      } catch (e) {
-        addedCount = null;
-        recommendError =
-        'Settings saved, but an error occurred while updating job recommendations.';
-      }
 
-      saved = await UserManager.save(widget.ud);
+        try {
+          addedCount = await JobRecommendationService.syncRecommendedJobs(
+            widget.ud,
+            saveToDb: false,
+          );
+        } on NetworkException catch (e) {
+          addedCount = null;
+          recommendError = e.message;
+        } catch (e) {
+          addedCount = null;
+          recommendError =
+              'Settings saved, but an error occurred while updating job recommendations.';
+        }
 
-      if (!saved) {
-        widget.ud.userSettings = prevSettings;
-        widget.ud.ancList = prevAncList;
+        saved = await UserManager.save(widget.ud);
+
+        if (!saved) {
+          widget.ud.userSettings = prevSettings;
+          widget.ud.ancList = prevAncList;
+        }
       }
     } finally {
       if (mounted) {
+        clearTouchBlock(context);
         setState(() => _saving = false);
       }
     }
 
     if (!mounted) return;
+
+    if (isOffline) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Network.offline.message)),
+      );
+      return;
+    }
 
     if (!saved) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -104,169 +112,178 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
     final message = addedCount != null
         ? 'Settings saved, and $addedCount personalized ${addedCount == 1 ? 'job has' : 'jobs have'} been updated.'
         : (recommendError ??
-        'Settings saved, but an error occurred while updating job recommendations.');
+            'Settings saved, but an error occurred while updating job recommendations.');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
 
-    widget.login(widget.ud.id); // 메인 화면 진입
+    widget.login(widget.ud.id);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Before We Start',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+    return PopScope(
+      canPop: !_saving,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text(
+            'Before We Start',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+          ),
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          scrolledUnderElevation: 0,
         ),
-        centerTitle: true,
-        backgroundColor: Colors.white,
-        scrolledUnderElevation: 0,
-      ),
 
-      // 본문 내용 가로 리스트뷰 및 첨삭/피드백 이동 위젯
-      body: SingleChildScrollView(
-          child: Column(
-        children: [
-          const Divider(height: 1, thickness: 0.2, color: Colors.grey),
-          Container(
-            padding: const EdgeInsets.all(12),
-            width: double.infinity,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(
-                      onPressed: () {
-                        if (pageCounter > 0) {
-                          setState(() {
-                            pageCounter = pageCounter - 1;
-                          });
-                        }
-                      },
-                      icon: const Icon(
-                        Icons.arrow_back,
-                        size: 30,
-                      )),
-                ),
-                Center(
-                    // 시작하기전 단계를 여러 단계로 구분할거면 이거 색깔 바꿔가면서 표시
-                    child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.circle,
-                      size: 8,
-                      color: pageCounter == 0
-                          ? const Color(0xFF3B82F6)
-                          : Colors.grey.shade200,
-                    ),
-                    const SizedBox(
-                      width: 10,
-                    ),
-                    Icon(
-                      Icons.circle,
-                      size: 8,
-                      color: pageCounter == 1
-                          ? const Color(0xFF3B82F6)
-                          : Colors.grey.shade200,
-                    ),
-                    const SizedBox(
-                      width: 10,
-                    ),
-                    Icon(
-                      Icons.circle,
-                      size: 8,
-                      color: pageCounter == 2
-                          ? const Color(0xFF3B82F6)
-                          : Colors.grey.shade200,
-                    ),
-                  ],
-                )),
-              ],
-            ),
-          ),
-          switch (pageCounter) {
-            0 => _userInformation(), // 사용자 정보 입력란
-            1 => _jobCategorySelect(), // 직군 선택란
-            _ => _companyCategorySelect() // 나중에 추가
-          }
-        ],
-      )),
-      bottomNavigationBar: SafeArea(
-          child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          RichText(
-            text: TextSpan(
-              style: const TextStyle(fontSize: 13, color: Colors.black),
-              children: [
-                if (pageCounter == 1) ...[
-                  TextSpan(
-                      text: '${_humanitiesJobs.length + _scienceJobs.length}',
-                      style: const TextStyle(color: Color(0xFF3B82F6))),
-                  const TextSpan(text: ' selected')
-                ]
-              ],
-            ),
-          ),
-          const SizedBox(
-            height: 20,
-          ),
-          SizedBox(
-            width: 300,
-            height: 45,
-            child: ElevatedButton(
-              onPressed: () {
-                if (pageCounter == 2) {
-                  _finish();
-                } else {
-                  setState(() {
-                    pageCounter = pageCounter + 1;
-                  });
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF3B82F6),
-                padding:
-                    const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
-                elevation: 0,
+        // 본문 내용 가로 리스트뷰 및 첨삭/피드백 이동 위젯
+        body: SingleChildScrollView(
+            child: Column(
+          children: [
+            const Divider(height: 1, thickness: 0.2, color: Colors.grey),
+            Container(
+              padding: const EdgeInsets.all(12),
+              width: double.infinity,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                        onPressed: _saving
+                            ? null
+                            : () {
+                                if (pageCounter > 0) {
+                                  setState(() {
+                                    pageCounter = pageCounter - 1;
+                                  });
+                                }
+                              },
+                        icon: const Icon(
+                          Icons.arrow_back,
+                          size: 30,
+                        )),
+                  ),
+                  Center(
+                      // 시작하기전 단계를 여러 단계로 구분할거면 이거 색깔 바꿔가면서 표시
+                      child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.circle,
+                        size: 8,
+                        color: pageCounter == 0
+                            ? const Color(0xFF3B82F6)
+                            : Colors.grey.shade200,
+                      ),
+                      const SizedBox(
+                        width: 10,
+                      ),
+                      Icon(
+                        Icons.circle,
+                        size: 8,
+                        color: pageCounter == 1
+                            ? const Color(0xFF3B82F6)
+                            : Colors.grey.shade200,
+                      ),
+                      const SizedBox(
+                        width: 10,
+                      ),
+                      Icon(
+                        Icons.circle,
+                        size: 8,
+                        color: pageCounter == 2
+                            ? const Color(0xFF3B82F6)
+                            : Colors.grey.shade200,
+                      ),
+                    ],
+                  )),
+                ],
               ),
-              child: pageCounter == 2
-                  ? _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
+            ),
+            switch (pageCounter) {
+              0 => _userInformation(), // 사용자 정보 입력란
+              1 => _jobCategorySelect(), // 직군 선택란
+              _ => _companyCategorySelect() // 나중에 추가
+            }
+          ],
+        )),
+        bottomNavigationBar: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RichText(
+                text: TextSpan(
+                  style: const TextStyle(fontSize: 13, color: Colors.black),
+                  children: [
+                    if (pageCounter == 1) ...[
+                      TextSpan(
+                          text:
+                              '${_humanitiesJobs.length + _scienceJobs.length}',
+                          style: const TextStyle(color: Color(0xFF3B82F6))),
+                      const TextSpan(text: ' selected')
+                    ]
+                  ],
+                ),
+              ),
+              const SizedBox(
+                height: 20,
+              ),
+              SizedBox(
+                width: 300,
+                height: 45,
+                child: ElevatedButton(
+                  onPressed: _saving
+                      ? null
+                      : () {
+                          if (pageCounter == 2) {
+                            _finish();
+                          } else {
+                            setState(() {
+                              pageCounter = pageCounter + 1;
+                            });
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF3B82F6),
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 10, horizontal: 16),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                    elevation: 0,
+                  ),
+                  child: pageCounter == 2
+                      ? _saving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Save',
+                              style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white),
+                            )
                       : const Text(
-                          'Save',
+                          'Continue',
                           style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                               color: Colors.white),
-                        )
-                  : const Text(
-                      'Continue',
-                      style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white),
-                    ),
-            ),
+                        ),
+                ),
+              ),
+              const SizedBox(
+                height: 30,
+              ),
+            ],
           ),
-          const SizedBox(
-            height: 30,
-          )
-        ],
-      )),
+        ),
+      ),
     );
   }
 

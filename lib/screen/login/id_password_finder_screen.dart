@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/network.dart';
+import 'package:group_project/utils/block_overlay.dart';
 
 class PasswordFinderScreen extends StatefulWidget {
   final String selection;
@@ -24,6 +25,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
   // 사용이 끝난 컨트롤러는 dispose()
   @override
   void dispose() {
+    clearTouchBlock(context);
     _text1.dispose();
     _text2.dispose();
     super.dispose();
@@ -31,47 +33,48 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-            onPressed: () {
-              Navigator.pop(context); //되돌아가기
-            },
-            icon: const Icon(
-              Icons.arrow_back,
-              size: 30,
-            )),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Container(
-            padding: const EdgeInsets.only(bottom: 24),
-            width: MediaQuery.of(context).size.width,
-            alignment: Alignment.center,
-            child: Column(
-              children: [
-                const SizedBox(height: 14),
-                const Text(
-                  '앱 이름',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 50),
-                findCheck == false
-                    ? widget.selection == 'id'
-                        ? _finder(
-                            'Find Email',
-                            'Enter your information to find your email',
-                            'Enter your password')
-                        : _finder(
-                            'Find Password',
-                            'Enter your information to find your password',
-                            'Enter your email')
-                    : widget.selection == 'id'
-                        ? _output('Find Email', output)
-                        : _output('Find Password', output)
-              ],
+    return PopScope(
+      canPop: !_isLoading,
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+              onPressed: _isLoading ? null : () => Navigator.pop(context),
+              icon: const Icon(
+                Icons.arrow_back,
+                size: 30,
+              )),
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            child: Container(
+              padding: const EdgeInsets.only(bottom: 24),
+              width: MediaQuery.of(context).size.width,
+              alignment: Alignment.center,
+              child: Column(
+                children: [
+                  const SizedBox(height: 14),
+                  const Text(
+                    '앱 이름',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 50),
+                  findCheck == false
+                      ? widget.selection == 'id'
+                          ? _finder(
+                              'Find Email',
+                              'Enter your information to find your email',
+                              'Enter your password')
+                          : _finder(
+                              'Find Password',
+                              'Enter your information to find your password',
+                              'Enter your email')
+                      : widget.selection == 'id'
+                          ? _output('Find Email', output)
+                          : _output('Find Password', output)
+                ],
+              ),
             ),
           ),
         ),
@@ -167,8 +170,8 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
             children: [
               Expanded(
                 child: TextField(
-                  maxLength: 20,
-                  obscureText: true,
+                  maxLength: widget.selection == 'id' ? 20 : 30,
+                  obscureText: widget.selection == 'id',
                   controller: _text2,
                   decoration: InputDecoration(
                     hintText: hintText,
@@ -182,7 +185,9 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
                 valueListenable: _text2,
                 builder: (context, value, _) {
                   return Text(
-                    title == 'Find Email' ? '${value.text.length}/20' : '${value.text.length}/30',
+                    widget.selection == 'id'
+                        ? '${value.text.length}/20'
+                        : '${value.text.length}/30',
                     style: const TextStyle(
                       fontSize: 12,
                     ),
@@ -201,49 +206,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
           child: ElevatedButton(
             onPressed: _isLoading
                 ? null
-                : () async {
-                    FocusScope.of(context).unfocus();
-                    setState(() {
-                      _isLoading = true;
-                      errorMessage = '';
-                    });
-
-                    try {
-                      String? userOutput = await _isUserExits(
-                          _text1.text.trim(),
-                          _text2.text.trim(),
-                          widget.selection);
-                      if (!mounted) return;
-
-                      if (userOutput == null) {
-                        setState(() {
-                          _isLoading = false;
-                          errorMessage = 'No matching account found.';
-                        });
-                      } else {
-                        output = userOutput;
-                        setState(() {
-                          _isLoading = false;
-                          findCheck = true;
-                        });
-                      }
-                    } on NetworkException catch (e) {
-                      if (!mounted) return;
-
-                      setState(() {
-                        _isLoading = false;
-
-                        errorMessage = e.message;
-                      });
-                    } catch (e) {
-                      if (!mounted) return;
-                      setState(() {
-                        _isLoading = false;
-                        errorMessage =
-                            'Failed to connect to server. Please try again.';
-                      });
-                    }
-                  },
+                : _onFindPressed,
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.black,
               elevation: 0,
@@ -303,6 +266,51 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
         return ud.password;
       } else {
         return null;
+      }
+    }
+  }
+
+  Future<void> _onFindPressed() async {
+    if (_isLoading) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isLoading = true;
+      errorMessage = '';
+    });
+    touchBlock(context, true);
+
+    try {
+      String? userOutput = await _isUserExits(
+        _text1.text.trim(),
+        _text2.text.trim(),
+        widget.selection,
+      );
+      if (!mounted) return;
+
+      if (userOutput == null) {
+        setState(() {
+          errorMessage = 'No matching account found.';
+        });
+      } else {
+        setState(() {
+          output = userOutput;
+          findCheck = true;
+        });
+      }
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        errorMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        errorMessage = 'Failed to connect to server. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        clearTouchBlock(context);
+        setState(() => _isLoading = false);
       }
     }
   }
