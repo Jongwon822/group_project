@@ -1,3 +1,4 @@
+import 'package:group_project/utils/block_overlay.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/network.dart';
@@ -22,6 +23,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   // 사용이 끝난 컨트롤러는 dispose()
   @override
   void dispose() {
+    clearTouchBlock(context);
     _name.dispose();
     _email.dispose();
     _password1.dispose();
@@ -31,250 +33,251 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-            onPressed: () {
-              Navigator.pop(context); //되돌아가기
-            },
-            icon: const Icon(
-              Icons.arrow_back,
-              size: 30,
-            )),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Container(
-            padding: const EdgeInsets.only(bottom: 24),
-            width: MediaQuery.of(context).size.width,
-            alignment: Alignment.center,
-            child: Column(
-              children: [
-                const SizedBox(height: 14),
-                const Text(
-                  '앱 이름',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 50),
-                const Text(
-                  'Create Account',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                const Text(
-                  'Enter your email to sign up for this app',
-                  style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey,
-                      fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 20),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  width: 300,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey),
+    return PopScope(
+      canPop: !_isLoading,
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+              onPressed: _isLoading ? null : () => Navigator.pop(context),
+              icon: const Icon(
+                Icons.arrow_back,
+                size: 30,
+              )),
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            child: Container(
+              padding: const EdgeInsets.only(bottom: 24),
+              width: MediaQuery.of(context).size.width,
+              alignment: Alignment.center,
+              child: Column(
+                children: [
+                  const SizedBox(height: 14),
+                  const Text(
+                    '앱 이름',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          maxLength: 20,
-                          controller: _name,
-                          decoration: const InputDecoration(
-                            hintText: 'Enter your name',
-                            border: InputBorder.none,
-                            counterText: '',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _name,
-                        builder: (context, value, _) {
-                          return Text(
-                            '${value.text.length}/20',
-                            style: const TextStyle(
-                              fontSize: 12,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
+                  const SizedBox(height: 50),
+                  const Text(
+                    'Create Account',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  width: 300,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey),
+                  const Text(
+                    'Enter your email to sign up for this app',
+                    style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.grey,
+                        fontWeight: FontWeight.bold),
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          maxLength: 30,
-                          controller: _email,
-                          decoration: const InputDecoration(
-                            hintText: 'Enter your email',
-                            border: InputBorder.none,
-                            counterText: '',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _email,
-                        builder: (context, value, _) {
-                          return Text(
-                            '${value.text.length}/30',
-                            style: const TextStyle(
-                              fontSize: 12,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  width: 300,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          maxLength: 20,
-                          obscureText: true,
-                          controller: _password1,
-                          decoration: const InputDecoration(
-                            hintText: 'Enter your password',
-                            border: InputBorder.none,
-                            counterText: '',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _password1,
-                        builder: (context, value, _) {
-                          return Text(
-                            '${value.text.length}/20',
-                            style: const TextStyle(
-                              fontSize: 12,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  width: 300,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          maxLength: 20,
-                          obscureText: true,
-                          controller: _password2,
-                          decoration: const InputDecoration(
-                            hintText: 'Confirm your password',
-                            border: InputBorder.none,
-                            counterText: '',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _password2,
-                        builder: (context, value, _) {
-                          return Text(
-                            '${value.text.length}/20',
-                            style: const TextStyle(
-                              fontSize: 12,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(
-                  height: 10,
-                ),
-                SizedBox(
-                  width: 300,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: _isLoading
-                        ? null
-                        : () async {
-                            FocusScope.of(context).unfocus();
-                            final String validationError = _inputCheck();
-                            setState(() {
-                              errorMessage = validationError;
-                            });
-                            // _inputCheck에서 오류가 없었다면 로그인창으로 넘어감
-                            if (validationError == '') {
-                              await _registerSuccess(context);
-                            }
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    width: 300,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey),
                     ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Text(
-                            'Continue',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            maxLength: 20,
+                            controller: _name,
+                            decoration: const InputDecoration(
+                              hintText: 'Enter your name',
+                              border: InputBorder.none,
+                              counterText: '',
                             ),
                           ),
+                        ),
+                        const SizedBox(width: 8),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _name,
+                          builder: (context, value, _) {
+                            return Text(
+                              '${value.text.length}/20',
+                              style: const TextStyle(
+                                fontSize: 12,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(
-                  height: 20,
-                ),
-                SizedBox(
-                  child: Text(
-                    errorMessage,
-                    style: const TextStyle(color: Colors.red),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    width: 300,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            maxLength: 30,
+                            controller: _email,
+                            decoration: const InputDecoration(
+                              hintText: 'Enter your email',
+                              border: InputBorder.none,
+                              counterText: '',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _email,
+                          builder: (context, value, _) {
+                            return Text(
+                              '${value.text.length}/30',
+                              style: const TextStyle(
+                                fontSize: 12,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                )
-              ],
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    width: 300,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            maxLength: 20,
+                            obscureText: true,
+                            controller: _password1,
+                            decoration: const InputDecoration(
+                              hintText: 'Enter your password',
+                              border: InputBorder.none,
+                              counterText: '',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _password1,
+                          builder: (context, value, _) {
+                            return Text(
+                              '${value.text.length}/20',
+                              style: const TextStyle(
+                                fontSize: 12,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    width: 300,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            maxLength: 20,
+                            obscureText: true,
+                            controller: _password2,
+                            decoration: const InputDecoration(
+                              hintText: 'Confirm your password',
+                              border: InputBorder.none,
+                              counterText: '',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _password2,
+                          builder: (context, value, _) {
+                            return Text(
+                              '${value.text.length}/20',
+                              style: const TextStyle(
+                                fontSize: 12,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(
+                    height: 10,
+                  ),
+                  SizedBox(
+                    width: 300,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: _isLoading
+                          ? null
+                          : () async {
+                              FocusScope.of(context).unfocus();
+                              final String validationError = _inputCheck();
+                              setState(() {
+                                errorMessage = validationError;
+                              });
+                              // _inputCheck에서 오류가 없었다면 로그인창으로 넘어감
+                              if (validationError == '') {
+                                await _registerSuccess(context);
+                              }
+                            },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.black,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text(
+                              'Continue',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(
+                    height: 20,
+                  ),
+                  SizedBox(
+                    child: Text(
+                      errorMessage,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  )
+                ],
+              ),
             ),
           ),
         ),
@@ -324,10 +327,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   // 회원가입 완료 하면 작동할 함수
   Future<void> _registerSuccess(BuildContext context) async {
+
+    if (_isLoading) return;
     setState(() {
       _isLoading = true;
       errorMessage = '';
     });
+    touchBlock(context, true);
+
+    bool registered = false;
+
     try {
       final bool isAdded = await UserManager.add(
         UserData(
@@ -341,27 +350,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
       if (!isAdded) {
         setState(() {
-          _isLoading = false;
           errorMessage = 'This email is already registered.';
         });
         return;
       }
-      Navigator.pop(context);
+      registered = true;
     } on NetworkException catch (e) {
       if (!mounted) return;
 
       setState(() {
-        _isLoading = false;
-
         errorMessage = e.message;
       });
-
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _isLoading = false;
         errorMessage = 'Registration failed. Please try again.';
       });
+    } finally {
+      if (mounted) {
+        setState(() {
+          clearTouchBlock(context);
+          _isLoading = false;
+        });
+      }
+    }
+    if (registered && context.mounted) {
+      Navigator.pop(context);
     }
   }
 }

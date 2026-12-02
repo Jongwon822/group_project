@@ -25,15 +25,15 @@ class Announcement {
   final DateTime endPeriod;
   final String target;
 
-  Announcement(
-      {required this.id,
-      required this.title,
-      required this.startPeriod,
-      required this.endPeriod,
-      required this.target});
+  Announcement({required this.id,
+    required this.title,
+    required this.startPeriod,
+    required this.endPeriod,
+    required this.target});
 
   // Map으로 변환
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() =>
+      {
         'id': id,
         'title': title,
         'startPeriod': startPeriod.toIso8601String(),
@@ -63,7 +63,8 @@ class Certification {
   });
 
   // Map으로 변환
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() =>
+      {
         'id': id,
         'title': title,
       };
@@ -112,7 +113,8 @@ class UserSettings {
       );
 
   // Map으로 변환
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() =>
+      {
         'firstSetting': firstSetting,
         'feedbackStyle': feedbackStyle.name,
         'humanitiesJobs': humanitiesJobs,
@@ -125,7 +127,7 @@ class UserSettings {
     return UserSettings(
       firstSetting: json['firstSetting'] as bool? ?? false,
       feedbackStyle: FeedbackStyle.values.firstWhere(
-        (e) => e.name == json['feedbackStyle'],
+            (e) => e.name == json['feedbackStyle'],
         orElse: () => FeedbackStyle.soft,
       ),
       humanitiesJobs: List<String>.from(json['humanitiesJobs'] ?? []),
@@ -160,18 +162,17 @@ class UserData {
   String? draftResultJob; // 현재 첨삭 결과를 만들 때 선택한 직무
   //-------------------------------------------------------------------------
 
-  UserData(
-      {required this.id,
-      required this.password,
-      required this.name,
-      List<Certification>? certList,
-      List<Announcement>? ancList,
-      Map<String, String>? resumeList,
-      List<ScheduleItem>? scheduleList,
-      Map<String, int>? companyColors,
-      this.userSettings = const UserSettings(),
-      this.activeSessionId,
-      List<String>? scrapedIds})
+  UserData({required this.id,
+    required this.password,
+    required this.name,
+    List<Certification>? certList,
+    List<Announcement>? ancList,
+    Map<String, String>? resumeList,
+    List<ScheduleItem>? scheduleList,
+    Map<String, int>? companyColors,
+    this.userSettings = const UserSettings(),
+    this.activeSessionId,
+    List<String>? scrapedIds})
       : ancList = ancList ?? [],
         certList = certList ?? [],
         resumeList = resumeList ?? {},
@@ -180,7 +181,8 @@ class UserData {
         scrapedIds = scrapedIds ?? [];
 
   // Map으로 변환
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() =>
+      {
         'id': id,
         'password': password,
         'name': name,
@@ -202,13 +204,13 @@ class UserData {
       name: json['name'] ?? '',
       ancList: json['ancList'] != null
           ? (json['ancList'] as List)
-              .map((e) => Announcement.fromJson(e as Map<String, dynamic>))
-              .toList()
+          .map((e) => Announcement.fromJson(e as Map<String, dynamic>))
+          .toList()
           : [],
       certList: json['certList'] != null
           ? (json['certList'] as List)
-              .map((e) => Certification.fromJson(e as Map<String, dynamic>))
-              .toList()
+          .map((e) => Certification.fromJson(e as Map<String, dynamic>))
+          .toList()
           : [],
       resumeList: json['resumeList'] != null
           ? Map<String, String>.from(json['resumeList'] as Map)
@@ -216,8 +218,8 @@ class UserData {
       // ---- AI 사용 코드 ----
       scheduleList: json['scheduleList'] != null
           ? (json['scheduleList'] as List)
-              .map((e) => ScheduleItem.fromJson(e as Map<String, dynamic>))
-              .toList()
+          .map((e) => ScheduleItem.fromJson(e as Map<String, dynamic>))
+          .toList()
           : [],
       // --------------------
       companyColors: (json['companyColors'] as Map<String, dynamic>?)
@@ -248,7 +250,7 @@ class UserManager {
   static void Function()? onSessionExpired;
 
   static final CollectionReference _usersRef =
-      FirebaseFirestore.instance.collection('users');
+  FirebaseFirestore.instance.collection('users');
 
   // 네트워크 장기 단절 감지용 상태 및 콜백
   static int _verifyFailCount = 0;
@@ -263,14 +265,17 @@ class UserManager {
   }
 
   // [동시로그인-후속우선] 새 고유 세션 ID 생성 및 로컬 저장
-  static Future<String> issueNewSessionId() async {
+  static String generateSessionId() {
     final randomPart = Random.secure().nextInt(1 << 32).toRadixString(16);
-    final newSessionId = '${DateTime.now().microsecondsSinceEpoch}_$randomPart';
-    currentSessionId = newSessionId;
+    return '${DateTime
+        .now()
+        .microsecondsSinceEpoch}_$randomPart';
+  }
 
+  static Future<void> saveLocalSessionId(String sessionId) async {
+    currentSessionId = sessionId;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_sessionPrefKey, newSessionId);
-    return newSessionId;
+    await prefs.setString(_sessionPrefKey, sessionId);
   }
 
   // [동시로그인-후속우선] 로컬에 저장된 세션 ID 불러오기 (앱 재시작 / 자동로그인용)
@@ -298,6 +303,7 @@ class UserManager {
 
     final localSessionId = await loadSavedSessionId();
     if (localSessionId == null || localSessionId.isEmpty) {
+      onSessionExpired?.call();
       return false;
     }
     _isVerifyingSession = true;
@@ -314,6 +320,8 @@ class UserManager {
       }
       final rawData = doc.data();
       if (!doc.exists || rawData == null) {
+        log('사용자 문서 누락(${user.id}): 세션 만료 처리');
+        onSessionExpired?.call();
         return false;
       }
 
@@ -326,33 +334,62 @@ class UserManager {
         onSessionExpired?.call();
       }
       return isValid;
-    } catch (e) {
-      log('세션 검증 중 오류 또는 타임아웃 발생(네트워크 일시 오류 허용): $e');
-
-      // 3회 연속 실패(약 30초) 시 1회만 오프라인 상태 콜백 호출
-      if (_verifyFailCount >= 3 && !_isNetworkWarningShown) {
-        _isNetworkWarningShown = true;
-        onNetworkStatusChanged?.call(true);
+    } on FirebaseException catch (e) {
+      // 인증 오류는 오프라인으로 오인하지 않고 즉시 만료 처리
+      if (e.code == 'permission-denied' || e.code == 'unauthenticated') {
+        log('세션 검증 권한/인증 오류(${e.code}): 세션 만료 처리');
+        onSessionExpired?.call();
+        return false;
       }
-      // 일시적 네트워크 오류로 강제 로그아웃되는 것을 막기 위해 true 반환
+
+      // 일시적 서버/네트워크 오류만 허용
+      _handleTransientNetworkError(e);
+      return true;
+    } catch (e) {
+      _handleTransientNetworkError(e);
       return true;
     } finally {
       _isVerifyingSession = false;
     }
   }
 
+  static void _handleTransientNetworkError(Object e) {
+    log('세션 검증 중 일시적 네트워크/서버 오류: $e');
+    _verifyFailCount++;
+
+    if (_verifyFailCount >= 3 && !_isNetworkWarningShown) {
+      _isNetworkWarningShown = true;
+      onNetworkStatusChanged?.call(true);
+    }
+  }
+
   // [동시로그인-후속우선] 로그인 성공 시 새 세션 발급 + Firestore 문서에 activeSessionId 저장
   static Future<bool> activateSessionForUser(UserData user) async {
-    final newSessionId = await issueNewSessionId();
-    user.activeSessionId = newSessionId;
-    currentUser = user;
-    return save(user);
+    final newSessionId = generateSessionId();
+
+    try {
+      // 4. 전체 문서 덮어쓰기 대신 activeSessionId 필드만 부분 업데이트
+      await Network.run(() => _usersRef.doc(user.id).set(
+        {'activeSessionId': newSessionId},
+        SetOptions(merge: true),
+      ));
+
+      // 서버 반영 성공 시에만 로컬 상태 및 SharedPreferences 갱신
+      await saveLocalSessionId(newSessionId);
+      user.activeSessionId = newSessionId;
+      currentUser = user;
+      return true;
+    } catch (e) {
+      log('세션 활성화 서버 저장 실패: $e');
+      return false;
+    }
   }
 
   // 로그인용: 내 문서 1건만 서버에서 읽기 (없으면 null, 네트워크 문제면 NetworkException)
   static Future<UserData?> fetchUser(String id) async {
     final doc = await Network.run(
-        () => _usersRef.doc(id).get(const GetOptions(source: Source.server)));
+            () =>
+            _usersRef.doc(id).get(const GetOptions(source: Source.server)));
     final rawData = doc.data();
     if (!doc.exists || rawData == null) return null;
     final ud = UserData.fromJson(Map<String, dynamic>.from(rawData as Map));
@@ -365,12 +402,13 @@ class UserManager {
   static Future<void> load() async {
     try {
       final snapshot = await Network.run(
-          () => _usersRef.get(const GetOptions(source: Source.server)));
+              () => _usersRef.get(const GetOptions(source: Source.server)));
       uds = snapshot.docs
           .where((doc) => doc.data() != null)
-          .map((doc) => UserData.fromJson(
-                Map<String, dynamic>.from(doc.data()! as Map),
-              ))
+          .map((doc) =>
+          UserData.fromJson(
+            Map<String, dynamic>.from(doc.data()! as Map),
+          ))
           .toList();
     } catch (e) {
       log('Firebase load 실패 또는 타임아웃, $e');
@@ -409,7 +447,7 @@ class UserManager {
 
     try {
       await Network.run(
-          () => _usersRef.doc(userToSave.id).set(userToSave.toJson()));
+              () => _usersRef.doc(userToSave.id).set(userToSave.toJson()));
       return true;
     } catch (e) {
       log('Firebase save 실패 또는 타임아웃, $e');
@@ -422,7 +460,7 @@ class UserManager {
     try {
       final docRef = _usersRef.doc(ud.id);
       final existing = await Network.run(
-          () => docRef.get(const GetOptions(source: Source.server)));
+              () => docRef.get(const GetOptions(source: Source.server)));
 
       // 이미 존재하는 이메일이면 덮어쓰지 않고 false 반환
       if (existing.exists) {

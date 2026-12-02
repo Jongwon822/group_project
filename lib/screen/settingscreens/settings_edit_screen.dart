@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:group_project/utils/block_overlay.dart';
 import 'package:material_ui/material_ui.dart';
 import 'add_chip_dialog.dart';
 import 'package:group_project/data/user_data.dart';
@@ -30,15 +31,17 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
   late List<String> _companies;
 
   void _addJob(List<String> target, String v) {
-    if (_humanitiesJobs.contains(v) || _scienceJobs.contains(v))
+    if (_humanitiesJobs.contains(v) || _scienceJobs.contains(v)) {
       return; // 문과·이과 통틀어 중복 방지
+    }
     setState(() => target.add(v));
   }
 
   Future<void> _addCompany() async {
     final v = await showAddChipDialog(context, '관심 기업 추가');
-    if (v != null && v.isNotEmpty && !_companies.contains(v))
+    if (v != null && v.isNotEmpty && !_companies.contains(v)) {
       setState(() => _companies.add(v));
+    }
   }
 
   void _resetJobs() {
@@ -55,96 +58,92 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
     _companies = [...s.companies];
   }
 
+  @override
+  void dispose() {
+    clearTouchBlock(context);
+    super.dispose();
+  }
+
   Future<void> _save() async {
     if (_saving) return;
 
-    if (!await Network.isOnline()) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(Network.offline.message)),
-      );
-      return;
-    }
+    setState(() {
+      _saving = true;
+    });
+    touchBlock(context, true);
 
-    setState(() => _saving = true); // 두 번 누릴때, 두번 실행하는 것 을 방지합니다.
-
-    final oldSettings = widget.ud.userSettings;
-    final bool isInitialSetup = oldSettings.firstSetting;
-
-    // 1. 직군 또는 관심 기업이 실제로 변경되었는지 확인
-    final newJobs = [..._humanitiesJobs, ..._scienceJobs];
-    final bool isJobChanged =
-        !setEquals(oldSettings.jobs.toSet(), newJobs.toSet());
-    final bool isCompanyChanged =
-        !setEquals(oldSettings.companies.toSet(), _companies.toSet());
-    final bool shouldRefreshJobs =
-        isInitialSetup || isJobChanged || isCompanyChanged;
-
-    widget.ud.userSettings = widget.ud.userSettings.copyWith(
-      feedbackStyle: _style,
-      humanitiesJobs: _humanitiesJobs,
-      scienceJobs: _scienceJobs,
-      companies: _companies,
-    );
+    bool shouldPop = false;
+    String? snackMessage;
 
     try {
-      // 설정 Firestore에 저장
-      if (!await UserManager.save(widget.ud)) {
-        widget.ud.userSettings = oldSettings;
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text(
-            'Could not save your settings. Please check your internet connection.',
-          ),
-        ));
-        return; // 저장 실패 시 추천 갱신 및 화면 닫기 중단
-      }
+      if (!await Network.isOnline()) {
+        snackMessage = Network.offline.message;
+      } else {
+        final oldSettings = widget.ud.userSettings;
+        final bool isInitialSetup = oldSettings.firstSetting;
 
-      // 2. 직군 또는 관심 기업 변경 시 DB 전체 공고에서 AI 추천 후 덮어쓰기
-      if (shouldRefreshJobs) {
-        try {
-          final addedCount = await JobRecommendationService.syncRecommendedJobs(
-            widget.ud,
-            saveToDb: true,
-          );
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('$addedCount new job matches available'),
-              ),
-            );
+        // 1. 직군 또는 관심 기업이 실제로 변경되었는지 확인
+        final newJobs = [..._humanitiesJobs, ..._scienceJobs];
+        final bool isJobChanged =
+            !setEquals(oldSettings.jobs.toSet(), newJobs.toSet());
+        final bool isCompanyChanged =
+            !setEquals(oldSettings.companies.toSet(), _companies.toSet());
+        final bool shouldRefreshJobs =
+            isInitialSetup || isJobChanged || isCompanyChanged;
+
+        widget.ud.userSettings = widget.ud.userSettings.copyWith(
+          feedbackStyle: _style,
+          humanitiesJobs: _humanitiesJobs,
+          scienceJobs: _scienceJobs,
+          companies: _companies,
+        );
+
+        // 설정 Firestore에 저장
+        if (!await UserManager.save(widget.ud)) {
+          widget.ud.userSettings = oldSettings;
+          snackMessage =
+              'Could not save your settings. Please check your internet connection.';
+        } else {
+          // 2. 직군 또는 관심 기업 변경 시 DB 전체 공고에서 AI 추천 후 덮어쓰기
+          if (shouldRefreshJobs) {
+            try {
+              final addedCount =
+                  await JobRecommendationService.syncRecommendedJobs(
+                widget.ud,
+                saveToDb: true,
+              );
+              snackMessage = '$addedCount new job matches available';
+            } on NetworkException catch (e) {
+              log('추천 공고 갱신 네트워크 오류: $e');
+              snackMessage =
+                  "Settings saved, but couldn't refresh jobs due to a network error (${e.message}).";
+            } catch (e) {
+              log('추천 공고 갱신 오류: $e');
+              snackMessage =
+                  'Settings saved, but an error occurred while updating job recommendations.';
+            }
           }
-        } on NetworkException catch (e) {
-          log('추천 공고 갱신 네트워크 오류: $e');
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  "Settings saved, but couldn't refresh jobs due to a network error (${e.message}).",
-                ),
-              ),
-            );
-          }
-        } catch (e) {
-          log('추천 공고 갱신 오류: $e');
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Settings saved, but an error occurred while updating job recommendations.',
-                ),
-              ),
-            );
-          }
+
+          shouldPop = true;
         }
       }
-
-      if (!mounted) return;
-      Navigator.pop(context, true);
     } finally {
       if (mounted) {
+        clearTouchBlock(context);
         setState(() => _saving = false);
       }
+    }
+
+    if (!mounted) return;
+
+    if (snackMessage != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(snackMessage)),
+      );
+    }
+
+    if (shouldPop) {
+      Navigator.pop(context, true);
     }
   }
 
@@ -222,97 +221,102 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios),
-          onPressed: () => Navigator.pop(context),
+    return PopScope(
+      canPop: !_saving,
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          scrolledUnderElevation: 0,
+          centerTitle: true,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios),
+            onPressed: _saving ? null : () => Navigator.pop(context),
+          ),
+          title: const Text('설정 변경',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         ),
-        title: const Text('설정 변경',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          _sectionTitle('피드백 스타일'),
-          const SizedBox(height: 12),
-          Row(children: [
-            _styleButton(FeedbackStyle.soft),
-            const SizedBox(width: 8),
-            _styleButton(FeedbackStyle.normal),
-            const SizedBox(width: 8),
-            _styleButton(FeedbackStyle.strict),
-          ]),
-          const SizedBox(height: 32),
-          _sectionTitle(
-            '관심 직군',
-            count: _humanitiesJobs.length + _scienceJobs.length,
-            trailing: TextButton(
-              onPressed: _resetJobs,
-              style: TextButton.styleFrom(foregroundColor: Colors.grey),
-              child: const Text('관심 직군 재설정', style: TextStyle(fontSize: 12)),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text('문과', style: TextStyle(fontSize: 13, color: Colors.grey)),
-          const SizedBox(height: 6),
-          ChipEditor(
-            items: _humanitiesJobs,
-            options: humanitiesJobPresets,
-            dialogTitle: '문과 직군 추가',
-            onAdd: (v) => _addJob(_humanitiesJobs, v),
-            onRemove: (v) => setState(() => _humanitiesJobs.remove(v)),
-          ),
-          const SizedBox(height: 12),
-          const Text('이과', style: TextStyle(fontSize: 13, color: Colors.grey)),
-          const SizedBox(height: 6),
-          ChipEditor(
-            items: _scienceJobs,
-            options: scienceJobPresets,
-            dialogTitle: '이과 직군 추가',
-            onAdd: (v) => _addJob(_scienceJobs, v),
-            onRemove: (v) => setState(() => _scienceJobs.remove(v)),
-          ),
-          const SizedBox(height: 32),
-          _sectionTitle('관심 기업'),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in _companies)
-              _selectedChip(c, () => setState(() => _companies.remove(c))),
-            _addChip(_addCompany),
-          ]),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-          child: SizedBox(
-            height: 48,
-            child: OutlinedButton(
-              onPressed: _saving ? null : _save,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _blue,
-                side: const BorderSide(color: _blue),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+        body: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            _sectionTitle('피드백 스타일'),
+            const SizedBox(height: 12),
+            Row(children: [
+              _styleButton(FeedbackStyle.soft),
+              const SizedBox(width: 8),
+              _styleButton(FeedbackStyle.normal),
+              const SizedBox(width: 8),
+              _styleButton(FeedbackStyle.strict),
+            ]),
+            const SizedBox(height: 32),
+            _sectionTitle(
+              '관심 직군',
+              count: _humanitiesJobs.length + _scienceJobs.length,
+              trailing: TextButton(
+                onPressed: _resetJobs,
+                style: TextButton.styleFrom(foregroundColor: Colors.grey),
+                child: const Text('관심 직군 재설정', style: TextStyle(fontSize: 12)),
               ),
-              child: _saving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: _blue,
+            ),
+            const SizedBox(height: 8),
+            const Text('문과',
+                style: TextStyle(fontSize: 13, color: Colors.grey)),
+            const SizedBox(height: 6),
+            ChipEditor(
+              items: _humanitiesJobs,
+              options: humanitiesJobPresets,
+              dialogTitle: '문과 직군 추가',
+              onAdd: (v) => _addJob(_humanitiesJobs, v),
+              onRemove: (v) => setState(() => _humanitiesJobs.remove(v)),
+            ),
+            const SizedBox(height: 12),
+            const Text('이과',
+                style: TextStyle(fontSize: 13, color: Colors.grey)),
+            const SizedBox(height: 6),
+            ChipEditor(
+              items: _scienceJobs,
+              options: scienceJobPresets,
+              dialogTitle: '이과 직군 추가',
+              onAdd: (v) => _addJob(_scienceJobs, v),
+              onRemove: (v) => setState(() => _scienceJobs.remove(v)),
+            ),
+            const SizedBox(height: 32),
+            _sectionTitle('관심 기업'),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final c in _companies)
+                _selectedChip(c, () => setState(() => _companies.remove(c))),
+              _addChip(_addCompany),
+            ]),
+          ],
+        ),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+            child: SizedBox(
+              height: 48,
+              child: OutlinedButton(
+                onPressed: _saving ? null : _save,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _blue,
+                  side: const BorderSide(color: _blue),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                child: _saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: _blue,
+                        ),
+                      )
+                    : const Text(
+                        '저장',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w600),
                       ),
-                    )
-                  : const Text(
-                      '저장',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
+              ),
             ),
           ),
         ),

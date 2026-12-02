@@ -4,8 +4,7 @@ import 'package:group_project/screen/login/register_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:group_project/screen/login/id_password_finder_screen.dart';
 import 'package:group_project/data/network.dart';
-
-// 비밀번호 찾기 기능 미완성, 다이어로그로 할지 고민중
+import 'package:group_project/utils/block_overlay.dart';
 
 class LoginScreen extends StatefulWidget {
   final ValueChanged<String> login;
@@ -27,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
   // 사용이 끝난 컨트롤러는 dispose()
   @override
   void dispose() {
+    clearTouchBlock(context);
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -34,248 +34,251 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Container(
-            padding: const EdgeInsets.only(bottom: 24),
-            width: MediaQuery.of(context).size.width,
-            alignment: Alignment.center,
-            child: Column(
-              children: [
-                const SizedBox(height: 70),
-                const Text(
-                  '앱 이름',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                ),
-                const Text(
-                  'Login',
-                  style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 50),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  width: 300,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey),
+    return PopScope(
+      canPop: !_isLoading,
+      child: Scaffold(
+        body: SafeArea(
+          child: SingleChildScrollView(
+            child: Container(
+              padding: const EdgeInsets.only(bottom: 24),
+              width: MediaQuery.of(context).size.width,
+              alignment: Alignment.center,
+              child: Column(
+                children: [
+                  const SizedBox(height: 70),
+                  const Text(
+                    '앱 이름',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          maxLength: 30,
-                          controller: _email,
-                          decoration: const InputDecoration(
-                            hintText: 'Enter your email',
-                            border: InputBorder.none,
-                            counterText: '',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _email,
-                        builder: (context, value, _) {
-                          return Text(
-                            '${value.text.length}/30',
-                            style: const TextStyle(
-                              fontSize: 12,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
+                  const Text(
+                    'Login',
+                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  width: 300,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          maxLength: 20,
-                          obscureText: true,
-                          controller: _password,
-                          decoration: const InputDecoration(
-                            hintText: 'Enter your password',
-                            border: InputBorder.none,
-                            counterText: '',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _password,
-                        builder: (context, value, _) {
-                          return Text(
-                            '${value.text.length}/20',
-                            style: const TextStyle(
-                              fontSize: 12,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(
-                  height: 10,
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  width: 354,
-                  child: Row(
-                    children: [
-                      Checkbox(
-                        value: autoLogin,
-                        onChanged: (value) {
-                          setState(() {
-                            autoLogin = value!;
-                          });
-                        },
-                      ),
-                      const Text('Keep me signed in')
-                    ],
-                  ),
-                ),
-                const SizedBox(
-                  height: 10,
-                ),
-                SizedBox(
-                  width: 300,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _onLoginPressed,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                  const SizedBox(height: 50),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    width: 300,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey),
                     ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Text(
-                            'Continue',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            maxLength: 30,
+                            controller: _email,
+                            decoration: const InputDecoration(
+                              hintText: 'Enter your email',
+                              border: InputBorder.none,
+                              counterText: '',
                             ),
                           ),
+                        ),
+                        const SizedBox(width: 8),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _email,
+                          builder: (context, value, _) {
+                            return Text(
+                              '${value.text.length}/30',
+                              style: const TextStyle(
+                                fontSize: 12,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(
-                  height: 10,
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          const Spacer(),
-                          TextButton(
-                            onPressed: () {
-                              // 비밀번호 찾기 창 => 이메일, 이름을 입력하면 출력해줌
-                              _OpenIdPasswordFinder('id');
-                            },
-                            style: TextButton.styleFrom(
-                              minimumSize: Size.zero,
-                              padding: EdgeInsets.zero,
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    width: 300,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            maxLength: 20,
+                            obscureText: true,
+                            controller: _password,
+                            decoration: const InputDecoration(
+                              hintText: 'Enter your password',
+                              border: InputBorder.none,
+                              counterText: '',
                             ),
-                            child: const Text(
-                              "Forgot email?",
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _password,
+                          builder: (context, value, _) {
+                            return Text(
+                              '${value.text.length}/20',
+                              style: const TextStyle(
+                                fontSize: 12,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(
+                    height: 10,
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    width: 354,
+                    child: Row(
+                      children: [
+                        Checkbox(
+                          value: autoLogin,
+                          onChanged: (value) {
+                            setState(() {
+                              autoLogin = value!;
+                            });
+                          },
+                        ),
+                        const Text('Keep me signed in')
+                      ],
+                    ),
+                  ),
+                  const SizedBox(
+                    height: 10,
+                  ),
+                  SizedBox(
+                    width: 300,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: _isLoading ? null : _onLoginPressed,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.black,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text(
+                              'Continue',
                               style: TextStyle(
-                                color: Colors.black,
-                                fontSize: 13,
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
                     ),
-                    Container(
-                      height: 13,
-                      width: 1,
-                      color: Colors.grey,
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        // 비밀번호 찾기 창 => 이메일, 이름을 입력하면 출력해줌
-                        _OpenIdPasswordFinder('password');
-                      },
-                      style: TextButton.styleFrom(
-                        minimumSize: Size.zero,
-                        padding: EdgeInsets.zero,
-                      ),
-                      child: const Text(
-                        "Forget password?",
-                        style: TextStyle(
-                          color: Colors.black,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      height: 13,
-                      width: 1,
-                      color: Colors.grey,
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          TextButton(
-                            onPressed: () {
-                              _OpenRegister();
-                            },
-                            style: TextButton.styleFrom(
-                              minimumSize: Size.zero,
-                              padding: EdgeInsets.zero,
-                            ),
-                            child: const Text(
-                              "Register",
-                              style: TextStyle(
-                                color: Color(0xFF4F46E5),
-                                fontSize: 13,
+                  ),
+                  const SizedBox(
+                    height: 10,
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Spacer(),
+                            TextButton(
+                              onPressed: () {
+                                // 비밀번호 찾기 창 => 이메일, 이름을 입력하면 출력해줌
+                                _openIdPasswordFinder('id');
+                              },
+                              style: TextButton.styleFrom(
+                                minimumSize: Size.zero,
+                                padding: EdgeInsets.zero,
+                              ),
+                              child: const Text(
+                                "Forgot email?",
+                                style: TextStyle(
+                                  color: Colors.black,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
-                          ),
-                          const Spacer(),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(
-                  height: 20,
-                ),
-                SizedBox(
-                  child: Text(
-                    errorMessage,
-                    style: const TextStyle(color: Colors.red),
+                      Container(
+                        height: 13,
+                        width: 1,
+                        color: Colors.grey,
+                        margin: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          // 비밀번호 찾기 창 => 이메일, 이름을 입력하면 출력해줌
+                          _openIdPasswordFinder('password');
+                        },
+                        style: TextButton.styleFrom(
+                          minimumSize: Size.zero,
+                          padding: EdgeInsets.zero,
+                        ),
+                        child: const Text(
+                          "Forget password?",
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        height: 13,
+                        width: 1,
+                        color: Colors.grey,
+                        margin: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            TextButton(
+                              onPressed: () {
+                                _openRegister();
+                              },
+                              style: TextButton.styleFrom(
+                                minimumSize: Size.zero,
+                                padding: EdgeInsets.zero,
+                              ),
+                              child: const Text(
+                                "Register",
+                                style: TextStyle(
+                                  color: Color(0xFF4F46E5),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                )
-              ],
+                  const SizedBox(
+                    height: 20,
+                  ),
+                  SizedBox(
+                    child: Text(
+                      errorMessage,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  )
+                ],
+              ),
             ),
           ),
         ),
@@ -284,7 +287,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // 회원가입 창 넘어갔다가 다시 돌아올 때 에러 메세지랑 입력 내용 지우는 함수
-  Future<void> _OpenRegister() async {
+  Future<void> _openRegister() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -301,7 +304,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // 비밀번호 찾기 창 넘어갔다가 다시 돌아올 때 에러 메세지랑 입력 내용 지우는 함수
-  Future<void> _OpenIdPasswordFinder(String selection) async {
+  Future<void> _openIdPasswordFinder(String selection) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -318,30 +321,48 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _onLoginPressed() async {
+    if (_isLoading) return;
     FocusScope.of(context).unfocus();
     final email = _email.text.trim();
     final password = _password.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      setState(() {
+        errorMessage = 'Please enter your email and password.';
+      });
+      return;
+    }
 
     setState(() {
       _isLoading = true;
       errorMessage = '';
     });
+    touchBlock(context, true);
 
-    String result = await _loginCheck(email, password);
-    if (result.isEmpty) {
-      final user = UserManager.uds.firstWhere((u) => u.id == email);
-      if (await UserManager.activateSessionForUser(user)) {
-        await _savedAutoLogin(autoLogin, email);
-      } else {
-        result = 'Failed to connect to server. Please try again.';
+    String result = '';
+    try {
+      result = await _loginCheck(email, password);
+      if (result.isEmpty) {
+        final user = UserManager.uds.firstWhere((u) => u.id == email);
+        if (await UserManager.activateSessionForUser(user)) {
+          await _savedAutoLogin(autoLogin, email);
+        } else {
+          result = 'Failed to connect to server. Please try again.';
+        }
+      }
+    } catch (_) {
+      result = 'Failed to connect to server. Please try again.';
+    } finally {
+      if (mounted) {
+        clearTouchBlock(context);
+        setState(() {
+          _isLoading = false;
+          errorMessage = result;
+        });
       }
     }
 
     if (!mounted) return;
-    setState(() {
-      _isLoading = false;
-      errorMessage = result;
-    });
     if (result.isEmpty) widget.login(email);
   }
 
