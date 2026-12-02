@@ -3,6 +3,9 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/resume_database.dart';
 import 'package:group_project/data/network.dart';
 
+import 'dart:convert';
+import 'package:group_project/data/open_router.dart';
+
 //임시데이터 넣어둠.
 //세부적인 디자인은 나중에 함
 //버튼모양같은것들 형식이 다 동일해서 만약 디자인 이걸로 고정하게되면 공통 함수로 뺌
@@ -164,6 +167,9 @@ class _InterviewHistoryScreen extends StatefulWidget {
 class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   late Future<List<Map<String, Object?>>> _history;
 
+  //AI 질문을 만드는 동안 새 면접 연습 버튼 잠금
+  bool _isGeneratingQuestions = false;
+
   @override
   void initState() {
     super.initState();
@@ -178,27 +184,87 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     );
   }
 
-  //새 면접을 저장하고 돌아오면 기록 목록을 갱신.
+  //선택한 자소서로 AI 질문을 만든 뒤 면접 연습 화면을 연다.
   Future<void> _startPractice() async {
-    _textController1.clear();
+    if (_isGeneratingQuestions) return;
+    setState(() => _isGeneratingQuestions = true);
 
-    final sessionId =
-    ResumeDatabase.newInterviewSessionId(widget.userId, widget.resumeId);
+    try {
+      //현재 로그인한 사용자가 선택한 자소서의 원문을 가져옴
+      final originalText =
+      await ResumeDatabase.getResumeOriginalTextFromFirestore(
+        widget.userId,
+        widget.resumeId,
+      );
 
-    final saved = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(
-        builder: (_) => _interviewPracticeScreen(
-          widget.resumeId,
-          widget.title,
-          sessionId,
+      //원문을 기다리는 동안 화면을 나갔다면 AI 요청을 보내지 않음
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+
+      final response = await OpenRouterService.sendPrompt(
+        systemPrompt: '''
+한국어 면접관으로서 자소서와 지원 직무를 바탕으로 질문 3개를 만드세요.
+자소서에 나온 경험, 지원자의 역할, 결과를 구체적으로 확인하세요.
+자소서에 없는 사실을 지어내지 마세요.
+만약 자소서에 자소서 내용이 아니라 의미없는 문자나 숫자가 담겨있다면 임의의 질문 3개를 랜덤으로 만드세요.
+응답은 문자열 3개가 담긴 JSON 배열만 출력하세요.
+''',
+        prompt: '지원 직무: ${widget.job ?? '미지정'}\n자소서 원문:\n$originalText',
+      );
+
+      //응답을 기다리는 동안 화면을 나갔다면 연습 화면을 열지 않음
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+
+      // AI가 JSON을 코드 블록으로 감쌌다면 바깥 표시를 제거한다.
+      final json = response.trim()
+          .replaceFirst(RegExp(r'^```(?:json)?\s*', caseSensitive: false), '')
+          .replaceFirst(RegExp(r'\s*```$'), '');
+      final decoded = jsonDecode(json);
+
+      if (decoded is! List || decoded.length != 3) {
+        throw const FormatException('면접 질문 3개가 필요해요.');
+      }
+
+      final questions = decoded
+          .whereType<String>()
+          .map((question) => question.trim())
+          .where((question) => question.isNotEmpty)
+          .toSet()
+          .toList();
+
+      if (questions.length != 3) {
+        throw const FormatException('서로 다른 면접 질문 3개가 필요해요.');
+      }
+
+      //이전 답변을 비우고, 이번 연습의 회차 ID를 한 번 생성
+      _textController1.clear();
+      final sessionId =
+      ResumeDatabase.newInterviewSessionId(widget.userId, widget.resumeId);
+
+      final saved = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute<bool>(
+          builder: (_) => _interviewPracticeScreen(
+            widget.resumeId,
+            widget.title,
+            sessionId,
+            questions,
+          ),
         ),
-      ),
-    );
+      );
 
-    //연습 화면에서 저장 성공을 알려 주면 지난 연습 목록을 다시 불러옴
-    if (saved == true && mounted) {
-      setState(_loadHistory);
+      //연습을 저장하고 돌아온 경우에만 지난 연습 목록을 갱신.
+      if (saved == true && mounted) setState(_loadHistory);
+    } catch (e) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      //네트워크 오류
+      final message = e is NetworkException
+          ? e.message
+          : '면접 질문을 만들지 못했어요. 다시 시도해 주세요.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } finally {
+      if (mounted) setState(() => _isGeneratingQuestions = false);
     }
   }
 
@@ -258,7 +324,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
               width: double.infinity,
               height: 54,
               child: ElevatedButton(
-                onPressed: _startPractice,
+                onPressed: _isGeneratingQuestions ? null : _startPractice,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF4F46E5),
                   foregroundColor: Colors.white,
@@ -267,9 +333,9 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: const Text(
-                  '새 면접 연습',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                child: Text(
+                  _isGeneratingQuestions ? '질문 만드는 중…' : '새 면접 연습',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
@@ -278,13 +344,6 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
       ),
     );
   }
-
-  //임시
-  static const _questions = [
-    '팀 프로젝트에서 맡은 역할은 무엇이었나요?',
-    '프로젝트 결과가 잘 나왔는지 어떻게 확인했나요?',
-    '팀원과 의견이 달랐을 때 어떻게 해결했나요?',
-  ];
 
   static const _feedbacks = [
     '맡은 역할이 명확해요. 어떤 기준으로 데이터를 정리했는지와 그 결과를 한 문장씩 덧붙여 보세요.',
@@ -367,7 +426,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   }
 
   //예시 질문 하나씩 보여 주고, 마지막 질문까지 마치면 이번 회차를 저장.
-  Widget _interviewPracticeScreen(String resumeId, String title, String sessionId,) {
+  Widget _interviewPracticeScreen(String resumeId, String title, String sessionId, List<String> questions,) {
     int index = 0;
     bool showFeedback = false;
     bool isSaving = false;
@@ -398,7 +457,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                 Text(title, style: const TextStyle(fontWeight: FontWeight.bold),),
                 const SizedBox(height: 8),
                 //현재질문번호 / 전체질문개수
-                _tile(ListTile(title: Text('질문 ${index + 1} / ${_questions.length}'), subtitle: Text(_questions[index]),),),
+                _tile(ListTile(title: Text('질문 ${index + 1} / ${questions.length}'), subtitle: Text(questions[index]),),),
                 const SizedBox(height: 8),
                 const Text('내 답변', style: TextStyle(fontWeight: FontWeight.bold),),
                 const SizedBox(height: 8),
@@ -463,7 +522,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
 
                           records.add({
                             'question_no': index + 1,
-                            'question': _questions[index],
+                            'question': questions[index],
                             'answer': answer,
                             'feedback': _feedbacks[index],
                           });
@@ -473,7 +532,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                         }
 
                         // 마지막 질문에서 연습을 끝낼 때 기록을 저장할지 확인한다.
-                        if (index == _questions.length - 1) {
+                        if (index == questions.length - 1) {
                           setPracticeState(() => isSaving = true);
 
                           // 연습을 끝내기 전에 면접 기록을 저장할지 묻는다.
@@ -560,7 +619,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                       ),
                     ),
                     child: Text(
-                      !showFeedback ? '예시 피드백 보기' : (index == _questions.length - 1 ? '연습 끝내기' : '다음 질문'),
+                      !showFeedback ? '예시 피드백 보기' : (index == questions.length - 1 ? '연습 끝내기' : '다음 질문'),
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
