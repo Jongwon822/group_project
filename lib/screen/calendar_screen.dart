@@ -15,7 +15,8 @@ const Color kGridLine = Color(0xFFE3E6EC); // 날짜 칸 테두리 색
 const Color kOutsideBg = Color(0xFFF7F8FA); //지난달, 다음달 날짜 칸 배경색
 const Color kPageBg = Color(0xFFF5F6F8); // 화면 전체 배경색
 const Color kSelectedBg = Color(0xFFEAF0FF);
-const Color kDdayRed = Color(0xFFE5533D);
+const Color kDdayRed = Color(0xFFC0392B); // D-day 글자색
+const Color kSubText = Color(0xFF6B7280); // 보조 글자색 (흰 배경에서 잘 읽히는 회색)
 
 const Color kNoCompanyColor = Color(0xFF6B7280); // 기업이 없거나 색이 정해지지 않은 일정 색
 // 영어 달 이름 (1월 = January)
@@ -376,7 +377,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                 e.company.isEmpty ? e.title : e.company,
                                 maxLines: 1,
                                 overflow: TextOverflow.clip,
-                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: color),
+                                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF374151)),
                             ),
                         ),
                     ],
@@ -397,7 +398,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         decoration: BoxDecoration(color: companyColor(e.company), shape: BoxShape.circle),
                     ),
                 if (events.length > 4)
-                    Text('+${events.length - 4}', style: const TextStyle(fontSize: 9, color: Colors.grey)),
+                    Text('+${events.length - 4}', style: const TextStyle(fontSize: 9, color: kSubText)),
             ],
         );
     }
@@ -415,7 +416,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         ),
                         Text(
                             '${_focusedMonth.year}.${_focusedMonth.month.toString().padLeft(2, '0')}',
-                            style: const TextStyle(fontSize: 11, color: Color(0xFFA0A6B0)),
+                            style: const TextStyle(fontSize: 11, color: kSubText),
                         ),
                     ],
                 ),
@@ -471,7 +472,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             padding: EdgeInsets.only(top: 4),
             child: Text(
                 'Long-press a schedule to delete it.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+                style: TextStyle(fontSize: 12, color: kSubText),
             ),
         );
     }
@@ -488,7 +489,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             child: const Text(
                 'No schedules on this day.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey),
+                style: TextStyle(color: kSubText),
             ),
         );
     }
