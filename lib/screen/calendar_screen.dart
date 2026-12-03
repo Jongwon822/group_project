@@ -73,7 +73,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
             }
         });
     }
-
+      // 저장 실패를 화면 아래 안내로 보여 주기
+      void _showSaveError() {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Couldn't save. Please check your internet connection and try again."),
+          ),
+        );
+      }
     // + 버튼을 누르면 일정 추가 화면으로 이동하고, 저장해서 돌아오면 내 일정에 추가
     Future<void> _openAddScreen() async {
         final ScheduleItem? newItem = await Navigator.push<ScheduleItem>(
@@ -86,8 +93,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
         );
         if (newItem == null) return;
         widget.ud.scheduleList.add(newItem);
-        await UserManager.save();
+        final bool saved = await UserManager.save();
         if (!mounted) return;
+        if (!saved) {
+          widget.ud.scheduleList.remove(newItem);
+          _showSaveError();
+          return;
+        }
         setState(() {
             _selectedDay = newItem.date;
             _focusedMonth = DateTime(newItem.date.year, newItem.date.month, 1);
@@ -113,9 +125,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ),
         );
         if (ok != true) return;
+        final int index = widget.ud.scheduleList.indexWhere((s) => s.id == e.id);
         widget.ud.scheduleList.removeWhere((s) => s.id == e.id);
-        await UserManager.save();
+        final bool saved = await UserManager.save();
         if (!mounted) return;
+        if (!saved) {
+          widget.ud.scheduleList.insert(index, e);
+          _showSaveError();
+          return;
+        }
         setState(() {});
     }
 
