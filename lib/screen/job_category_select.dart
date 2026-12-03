@@ -25,7 +25,12 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
   bool _saving = false;
 
   void _addJob(List<String> target, String v) {
-    if (_humanitiesJobs.contains(v) || _scienceJobs.contains(v)) return;
+    if (_humanitiesJobs.contains(v) || _scienceJobs.contains(v)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"$v" is already added.')),
+      );
+      return;
+    }
     setState(() => target.add(v));
   }
 

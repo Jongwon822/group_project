@@ -517,7 +517,15 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                       //현재 질문과 사용자가 입력한 답변으로 AI 피드백을 요청.
                       if (!showFeedback) {
                         final answer = _textController1.text.trim();
-                        if (answer.isEmpty) return;
+                        if (answer.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Please type your answer first.'),
+                            ),
+                          );
+                          _answerFocusNode.requestFocus(); // 키보드 다시 올리기
+                          return;
+                        }
 
                         final question = questions[index];
                         setPracticeState(() => isLoadingFeedback = true);

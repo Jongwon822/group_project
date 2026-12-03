@@ -32,16 +32,25 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
 
   void _addJob(List<String> target, String v) {
     if (_humanitiesJobs.contains(v) || _scienceJobs.contains(v)) {
-      return; // 문과·이과 통틀어 중복 방지
+      // 문과·이과 통틀어 중복 방지
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"$v" is already added.')),
+      );
+      return;
     }
     setState(() => target.add(v));
   }
 
   Future<void> _addCompany() async {
     final v = await showAddChipDialog(context, '관심 기업 추가');
-    if (v != null && v.isNotEmpty && !_companies.contains(v)) {
-      setState(() => _companies.add(v));
+    if (v == null || !mounted) return; // 취소
+    if (_companies.contains(v)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"$v" is already added.')),
+      );
+      return;
     }
+    setState(() => _companies.add(v));
   }
 
   void _resetJobs() {

@@ -1,19 +1,43 @@
 import 'package:material_ui/material_ui.dart';
-//추가 버튼을 누를시 설정 변경 화면으로 이동
+
+// 직군·기업 추가 창: 빈 값이면 입력칸 아래에 안내, 최대 20자
+// 취소하면 null, 추가하면 앞뒤 공백을 뺀 이름을 돌려줌
 Future<String?> showAddChipDialog(BuildContext context, String title) {
   final controller = TextEditingController();
+  String? error; // 입력칸 아래에 보여 줄 안내 (없으면 null)
   return showDialog<String>(
     context: context,
-    builder: (_) => AlertDialog(
-      title: Text(title),
-      content: TextField(controller: controller, autofocus: true),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, controller.text.trim()),
-          child: const Text('추가'),
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialogState) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 20,
+          decoration: InputDecoration(errorText: error),
+          onChanged: (_) {
+            // 다시 입력하기 시작하면 안내 지우기
+            if (error != null) setDialogState(() => error = null);
+          },
         ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final text = controller.text.trim();
+              if (text.isEmpty) {
+                setDialogState(() => error = 'Please enter a name.');
+                return;
+              }
+              Navigator.pop(dialogContext, text);
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
     ),
   );
 }

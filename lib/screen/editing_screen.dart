@@ -342,7 +342,7 @@ class _EditingScreenState extends State<EditingScreen> {
       final result = await OpenRouterService.sendPrompt(
         systemPrompt: '당신은 채용 담당자 출신의 자기소개서 첨삭 전문가입니다. $stylePrompt '
             '지원 직무에 맞춰 문맥, 논리력, 직무 적합성을 분석하고 수정 제안을 제공하세요.',
-        prompt: '지원 직무: $job\n\n[자기소개서 내용]\n$essay',
+        prompt: '지원 직무: ${job ?? '미지정'}\n\n[자기소개서 내용]\n$essay',
       );
 
       //_resetCount확인
@@ -467,55 +467,72 @@ class _EditingScreenState extends State<EditingScreen> {
     }
 
     String inputName = '';
+    String? nameError; // 이름이 비었을 때 입력칸 아래에 보여 줄 안내
 
     final String? resumeName = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text(
-            '자소서 저장',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          content: TextField(
-            autofocus: true,
-            onChanged: (value) => inputName = value,
-            decoration: InputDecoration(
-              hintText: '저장할 자소서 이름을 입력하세요',
-              hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
+        // StatefulBuilder: 창 안에서 nameError가 바뀌면 다시 그리기
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
               ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
+              title: const Text(
+                'Save Cover Letter',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('취소', style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final trimmed = inputName.trim();
-                if (trimmed.isEmpty) return;
-                Navigator.pop(dialogContext, trimmed);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF4F46E5),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+              content: TextField(
+                autofocus: true,
+                maxLength: 40,
+                onChanged: (value) {
+                  inputName = value;
+                  // 다시 입력하기 시작하면 안내 지우기
+                  if (nameError != null) {
+                    setDialogState(() => nameError = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  hintText: 'Enter a name for this cover letter',
+                  hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
+                  errorText: nameError,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
-              child: const Text('저장'),
-            ),
-          ],
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    final trimmed = inputName.trim();
+                    if (trimmed.isEmpty) {
+                      setDialogState(() => nameError = 'Please enter a name.');
+                      return;
+                    }
+                    Navigator.pop(dialogContext, trimmed);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Text('Save'),
+                ),
+              ],
+            );
+          },
         );
       },
     );

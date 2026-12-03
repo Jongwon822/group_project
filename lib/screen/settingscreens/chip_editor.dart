@@ -21,7 +21,13 @@ class ChipEditor extends StatelessWidget {
 
   Future<void> _handleAdd(BuildContext context) async {
     final v = await showAddChipDialog(context, dialogTitle);
-    if (v == null || v.isEmpty || items.contains(v)) return;
+    if (v == null || !context.mounted) return; // 취소
+    if (items.contains(v)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"$v" is already added.')),
+      );
+      return;
+    }
     onAdd(v);
   }
 
