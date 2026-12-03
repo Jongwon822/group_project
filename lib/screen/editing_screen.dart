@@ -117,6 +117,23 @@ class _EditingScreenState extends State<EditingScreen> {
           ),
         ),
         centerTitle: true,
+        actions: [
+          //첨삭 결과가 있을 때만 이전 결과를 열 수 있다.
+          if (_textController2.text.trim().isNotEmpty)
+            TextButton(
+              onPressed: isAnyLoading
+                  ? null
+                  : () {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(builder: _editResult),
+                );
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF646B78),
+              ),
+              child: const Text('이전 결과 보기'),
+            ),
+        ],
       ),
       body: LayoutBuilder(
         //입력칸 높이 자동 조절
@@ -126,131 +143,278 @@ class _EditingScreenState extends State<EditingScreen> {
               height: c.maxHeight < 280 ? 280 : c.maxHeight,
               //칸 일정 이상 작아지면 더이상 안작아지고 스크롤
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        border: Border.all(color: Colors.grey.shade200),
+                        border: Border.all(
+                          color: const Color(0xFFE5E7EE),
+                          width: 1,
+                        ),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         children: [
+                          // 지원 직무 카드 왼쪽에 아이콘을 표시한다.
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEEEDFF),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.work,
+                              color: Color(0xFF4F46E5),
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           const Text(
                             "지원 직무",
                             style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            //AI활용
-                            child: DropdownMenu<String>(
-                              initialSelection: _selectedJob,
-                              textAlign: TextAlign.right,
-                              //관심직군이 있을때만 enable
-                              enabled: _itemList.isNotEmpty,
-                              //관심직군이 비었을 때 안내 문구
-                              hintText: _itemList.isEmpty
-                                  ? '설정에서 관심 직군을 추가해 주세요'
-                                  : null,
-                              expandedInsets: EdgeInsets.zero,
-                              // 가로 꽉 채우기
-                              requestFocusOnTap: false,
-                              // 키보드 입력 막고 선택만 가능하게
-                              menuStyle: const MenuStyle(
-                                backgroundColor:
-                                    WidgetStatePropertyAll(Colors.white),
-                                //surfaceTintColor: WidgetStatePropertyAll(Colors.transparent), // 보라빛 틴트 제거
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: _itemList.isEmpty
+                                  ? const Text(
+                                '설정에서 관심 직군을 추가해 주세요',
+                                textAlign: TextAlign.right,
+                                style: TextStyle(color: Colors.grey),
+                              )
+                                  : PopupMenuButton<String>(
+                                tooltip: '지원 직무 선택',
+                                color: Colors.white,
+                                surfaceTintColor: Colors.transparent,
+                                elevation: 3,
+                                position: PopupMenuPosition.under,
+                                constraints: const BoxConstraints.tightFor(width: 135),
+                                offset: const Offset(0, 6),
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.all(Radius.circular(12)),
+                                  side: BorderSide(color: Color(0xFFE5E7EE)),
+                                ),
+                                onSelected: (job) {
+                                  setState(() {
+                                    _selectedJob = job;
+                                  });
+                                  widget.ud.draftJob = job;
+                                },
+                                itemBuilder: (context) => [
+                                  for (final job in _itemList)
+                                    PopupMenuItem<String>(
+                                      value: job,
+                                      height: 44,
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              job,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                color: job == _selectedJob
+                                                    ? const Color(0xFF4F46E5)
+                                                    : const Color(0xFF17181C),
+                                                fontWeight: job == _selectedJob
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w400,
+                                              ),
+                                            ),
+                                          ),
+                                          if (job == _selectedJob) ...[
+                                            const SizedBox(width: 8),
+                                            const Icon(Icons.check, color: Color(0xFF4F46E5), size: 16),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                                child: Container(
+                                  width: 135,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEEF2FF),
+                                    borderRadius: BorderRadius.circular(24),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          _selectedJob ?? '직무 선택',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Color(0xFF4F46E5),
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.keyboard_arrow_down,
+                                        color: Color(0xFF4F46E5),
+                                        size: 18,
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                              inputDecorationTheme: const InputDecorationTheme(
-                                isDense: true,
-                                contentPadding:
-                                    EdgeInsets.symmetric(horizontal: 8),
-                                border: InputBorder.none,
-                              ),
-                              dropdownMenuEntries: _itemList
-                                  //.where((item) => item != _selectedJob) // 선택된 항목 제외
-                                  .map((String item) {
-                                return DropdownMenuEntry<String>(
-                                    value: item, label: item);
-                              }).toList(),
-                              onSelected: (String? newValue) {
-                                if (newValue == null) return;
-
-                                setState(() {
-                                  _selectedJob = newValue;
-                                });
-                                widget.ud.draftJob = newValue; //선택한 직군 임시저장
-                              },
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        const Expanded(
-                            child: Text(
-                          '자기소개서',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        )),
-                        // 이미 받은 결과가 있을 때만 버튼을 표시한다.
-                        if (_textController2.text.trim().isNotEmpty)
-                          Transform.translate(
-                            offset: const Offset(0, 4), // 오른쪽으로 0, 아래로 4
-                            child: TextButton(
-                              onPressed: isAnyLoading
-                                  ? null
-                                  : () {
-                                      Navigator.of(context).push<void>(
-                                        MaterialPageRoute<void>(
-                                            builder: _editResult),
-                                      );
-                                    },
-                              style: TextButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                                foregroundColor: Colors.grey.shade700,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8),
-                              ),
-                              child: const Text('이전 결과 보기'),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
+                    //제목, 초기화 버튼, 입력칸을 한 카드에 표시한다.
                     Expanded(
                       child: Container(
+                        clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          border: Border.all(color: Colors.grey.shade200),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: TextField(
-                          controller: _textController1,
-                          maxLength: 5000,
-                          maxLines: null,
-                          expands: true,
-                          keyboardType: TextInputType.multiline,
-                          textAlignVertical: TextAlignVertical.top,
-                          decoration: const InputDecoration(
-                            hintText: "자소서 문항과 내용을 붙여넣으세요",
-                            hintStyle: TextStyle(
-                              color: Colors.grey,
-                              fontSize: 18,
-                            ),
-                            border: InputBorder.none,
-                            contentPadding: EdgeInsets.all(14),
+                          border: Border.all(
+                            color: const Color(0xFFE3E7ED),
+                            width: 1,
                           ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      children: [
+                                        const Text(
+                                          '자기소개서 작성',
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        // 현재 입력한 글자 수를 제목 옆에 표시한다.
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF0F1F4),
+                                            borderRadius: BorderRadius.circular(20),
+                                          ),
+                                          child: Text(
+                                            '${_textController1.text.characters.length}자',
+                                            style: const TextStyle(
+                                              color: Color(0xFF646B78),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: resetAll,
+                                    icon: const Icon(Icons.refresh, size: 16),
+                                    label: const Text('초기화'),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: const Color(0xFF667085),
+                                      textStyle: const TextStyle(fontSize: 14),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Divider(
+                              height: 1,
+                              thickness: 1,
+                              color: Color(0xFFE5E7EE),
+                            ),
+                            Expanded(
+                              child: TextField(
+                                controller: _textController1,
+                                onChanged: (_) => setState(() {}),
+                                maxLength: 5000,
+                                maxLines: null,
+                                expands: true,
+                                keyboardType: TextInputType.multiline,
+                                textAlignVertical: TextAlignVertical.top,
+                                style: const TextStyle(
+                                  color: Color(0xFF17181C),
+                                  fontSize: 16,
+                                  height: 1.5,
+                                  letterSpacing: 0,
+                                ),
+                                decoration: const InputDecoration(
+                                  hintText: '자소서 문항과 내용을 자유롭게 붙여넣어 주세요.',
+                                  hintStyle: TextStyle(
+                                    color: Color(0xFF7D8798),
+                                    fontSize: 16,
+                                    letterSpacing: 0,
+                                  ),
+                                  contentPadding: EdgeInsets.all(16),
+                                  border: InputBorder.none,
+                                  counterText: '',
+                                ),
+                              ),
+                            ),
+                            // 입력칸이 비어 있을 때만 안내 박스를 보여준다.
+                            if (_textController1.text.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                                // 아래 안내 박스 코드는 그대로
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF6F7FA),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.lightbulb,
+                                        color: Color(0xFF4F46E5),
+                                        size: 16,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          '문항 제목을 함께 적으면 더 정확한 첨삭을 받을 수 있어요.',
+                                          style: TextStyle(
+                                            color: Color(0xFF646B78),
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -262,35 +426,18 @@ class _EditingScreenState extends State<EditingScreen> {
         },
       ),
       bottomNavigationBar: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           color: Colors.white,
           border: Border(
-            top: BorderSide(color: Colors.grey.shade200),
+            top: BorderSide(color: Color(0xFFE5E7EE)),
           ),
         ),
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: resetAll,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.grey.shade700,
-                      elevation: 0,
-                      minimumSize: const Size(0, 54),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: Colors.grey.shade200),
-                      ),
-                    ),
-                    child: const Text('전체 초기화', textAlign: TextAlign.center),
-                  ),
-                ),
-                const SizedBox(width: 10),
+
                 Expanded(
                   flex: 2,
                   child: ElevatedButton(
@@ -305,7 +452,22 @@ class _EditingScreenState extends State<EditingScreen> {
                       ),
                     ),
                     // 로딩 표시도 아이콘 없이 글자로 보여준다.
-                    child: Text(isAnyLoading ? '첨삭 중…' : '첨삭 요청'),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!isAnyLoading) ...[
+                          const Icon(Icons.auto_awesome, size: 20),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(
+                          isAnyLoading ? '첨삭 중…' : 'AI 첨삭 시작하기',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
