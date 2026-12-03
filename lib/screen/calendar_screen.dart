@@ -6,7 +6,7 @@ import 'package:group_project/screen/add_schedule_screen.dart';
 // 달력을 StatefulWidget으로 바꾸는 구조, < > 버튼으로 달을 이동하는 기능(_changeMonth)
 // 날짜 선택(_selectDay)과 선택한 날짜의 일정 목록, D-day 계산,
 // + 버튼으로 일정 추가 화면 이동 후 사용자 데이터에 저장하는 기능(_openAddScreen),
-// 일정 카드를 길게 눌러 삭제하는 기능(_confirmDelete) 작성에 AI(Claude) 사용
+// 일정 카드를 길게 눌러 삭제하는 기능(_confirmDelete), 기업별 저장 색 표시(companyColor), 일정 여러 개인 날 색 점(_buildEventDots), 이번 달 기업 범례(_buildLegend) 작성에 AI 사용
 
 const Color kNavy = Color(0xFF243A66); //요일 줄 배경색, 연/월 글자색
 const Color kSunday = Color(0xFFB04A5A); //일요일 날짜 글자색
@@ -17,15 +17,7 @@ const Color kPageBg = Color(0xFFF5F6F8); // 화면 전체 배경색
 const Color kSelectedBg = Color(0xFFEAF0FF);
 const Color kDdayRed = Color(0xFFE5533D);
 
-//기업 그룹별 색깔
-const Map<String, Color> kCompanyColors = {
-    '삼성': Color(0xFF3F5BA9),
-    'LG그룹': Color(0xFF8A2E45),
-    '기타': Color(0xFF6B7280),
-};
-
-//기업 이름으로 색깔 찾기
-Color companyColor(String company) => kCompanyColors[company] ?? Colors.grey;
+const Color kNoCompanyColor = Color(0xFF6B7280); // 기업이 없거나 색이 정해지지 않은 일정 색
 // 두 날짜가 같은 날인지 비교 (시간은 무시하고 연/월/일만)
 bool isSameDate(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
@@ -58,6 +50,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
         setState(() {
             _focusedMonth = DateTime(_focusedMonth.year, _focusedMonth.month + offset, 1);
         });
+    }
+    // 기업 이름으로 저장된 색 찾기 (없으면 회색)
+    Color companyColor(String company) {
+        final int? value = widget.ud.companyColors[company];
+        return value == null ? kNoCompanyColor : Color(value);
     }
     // 특정 날짜의 일정만 골라내기
     List<ScheduleItem> _eventsOf(DateTime day) {
@@ -340,9 +337,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                             ),
                         ),
                         const SizedBox(height: 4),
-                        if (events.isNotEmpty) _buildEventChip(events.first),
-                        if (events.length > 1)
-                            Text('+${events.length - 1}', style: const TextStyle(fontSize: 9, color: Colors.grey)),
+                        if (events.length == 1) _buildEventChip(events.first),
+                        if (events.length > 1) _buildEventDots(events),
                     ],
                 ),
             ),
@@ -378,6 +374,24 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
             );
         }
+    // 일정이 2개 이상인 날은 기업 색 점으로 보여 주기 (4개까지, 넘으면 +N)
+    Widget _buildEventDots(List<ScheduleItem> events) {
+        return Wrap(
+            spacing: 3,
+            runSpacing: 3,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+                for (final e in events.take(4))
+                    Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(color: companyColor(e.company), shape: BoxShape.circle),
+                    ),
+                if (events.length > 4)
+                    Text('+${events.length - 4}', style: const TextStyle(fontSize: 9, color: Colors.grey)),
+            ],
+        );
+    }
 
         Widget _buildFooter() {
             return Padding(
@@ -399,25 +413,40 @@ class _CalendarScreenState extends State<CalendarScreen> {
             );
         }
 
-        Widget _buildLegend() {
-            return Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+    // 이번 달 일정에 있는 기업만 색 점과 이름으로 보여 주기
+    Widget _buildLegend() {
+        final List<String> companies = widget.ud.scheduleList
+            .where((s) => s.date.year == _focusedMonth.year && s.date.month == _focusedMonth.month)
+            .map((s) => s.company)
+            .where((c) => c.isNotEmpty)
+            .toSet()
+            .toList();
+
+        if (companies.isEmpty) return const SizedBox.shrink();
+
+        return Center(
+            child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 18,
+                runSpacing: 8,
                 children: [
-                    for (final entry in kCompanyColors.entries) ...[
-                        Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(color: entry.value, shape: BoxShape.circle),
+                    for (final c in companies)
+                        Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                                Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(color: companyColor(c), shape: BoxShape.circle),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(c, style: const TextStyle(fontSize: 13, color: Color(0xFF3A3F48))),
+                            ],
                         ),
-                        const SizedBox(width: 6),
-                        Text(entry.key, style: const TextStyle(fontSize: 13, color: Color(0xFF3A3F48))),
-                        const SizedBox(width: 18),
-                    ],
-                    Container(width: 1, height: 14, color: kGridLine),
-                    const SizedBox(width: 18),
                 ],
-            );
-        }
+            ),
+        );
+    }
     // 선택한 날짜 제목 그리기
     Widget _buildSelectedDayTitle(int count) {
         const List<String> weekdays = ['월', '화', '수', '목', '금', '토', '일'];
