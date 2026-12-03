@@ -1,0 +1,2150 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:intl/intl.dart';
+import 'package:group_project/data/user_data.dart';
+import 'package:group_project/data/certification_recommendation.dart';
+import 'package:group_project/data/network.dart';
+import 'package:group_project/utils/block_overlay.dart';
+
+// AI 사용 UI 디자인 제작
+const Color _kIndigo = Color(0xFF4F46E5);
+const Color _kSoftLavender = Color(0xFFEEF2FF);
+const Color _kUrgentRed = Color(0xFFDC2626);
+const Color _kTextPrimary = Color(0xFF111827);
+const Color _kTextSecondary = Color(0xFF6B7280);
+const Color _kTextMuted = Color(0xFF9CA3AF);
+const Color _kBorderGray = Color(0xFFE5E7EB);
+const Color _kSurfaceGray = Color(0xFFF6F7F9);
+const Color _kTrackGray = Color(0xFFF3F4F6);
+
+enum _CertTab { all, scraped, myCerts }
+
+enum _CertSort {
+  recommended('Recommended'),
+  upcoming('Upcoming'),
+  title('Title');
+
+  const _CertSort(this.label);
+
+  final String label;
+}
+
+class CertListScreen extends StatefulWidget {
+  final UserData ud;
+
+  const CertListScreen({super.key, required this.ud});
+
+  @override
+  State<CertListScreen> createState() => _CertListScreenState();
+}
+
+class _CertListScreenState extends State<CertListScreen> {
+  final TextEditingController _certSearchController = TextEditingController();
+
+  List<Certification> _allCerts = [];
+  bool _isCertLoading = false;
+  bool _isMutatingMyCert = false;
+  String? _deletingCertId;
+  String? _certErrorMessage;
+
+  _CertTab _selectedCertTab = _CertTab.all;
+  _CertSort _certSort = _CertSort.recommended;
+  String _certSearchQuery = '';
+
+  bool _certOnlyRecommended = false;
+  bool _certNoRestrictionOnly = false;
+  bool _certPermanentOnly = false;
+
+  bool get _hasActiveCertFilter =>
+      _certOnlyRecommended || _certNoRestrictionOnly || _certPermanentOnly;
+
+  // 나의 자격증 탭에서 펼쳐진 카드 ID 집합
+  final Set<String> _expandedMyCertIds = {};
+
+  Set<String> get _recommendedCertIds =>
+      widget.ud.certList.map((e) => e.id).toSet();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAllCertifications();
+  }
+
+  @override
+  void dispose() {
+    clearTouchBlock(context);
+    _certSearchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAllCertifications(
+      {bool showSnackBarOnError = false}) async {
+    setState(() {
+      _isCertLoading = true;
+      _certErrorMessage = null;
+    });
+
+    try {
+      final certs = await CertificationRecommendationService
+          .fetchAllCertificationsFromDb();
+      if (!mounted) return;
+      setState(() {
+        _allCerts = certs;
+        _isCertLoading = false;
+      });
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _certErrorMessage = e.message;
+        _isCertLoading = false;
+      });
+      if (showSnackBarOnError) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (_) {
+      if (!mounted) return;
+      const msg =
+          'An error occurred while loading certifications. Please try again later.';
+      setState(() {
+        _certErrorMessage = msg;
+        _isCertLoading = false;
+      });
+      if (showSnackBarOnError) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text(msg)));
+      }
+    }
+  }
+
+  Future<void> _reloadMyCertifications() async {
+    try {
+      final freshUser =
+          await CertificationRecommendationService.reloadUserCertifications(
+        widget.ud.id,
+      );
+      if (freshUser != null && mounted) {
+        setState(() {
+          widget.ud.myCertList = freshUser.myCertList;
+          widget.ud.certList = freshUser.certList;
+        });
+      }
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to refresh your certifications.')),
+      );
+    }
+  }
+
+  int _daysRemaining(DateTime targetDate) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final end = DateTime(targetDate.year, targetDate.month, targetDate.day);
+    return end.difference(today).inDays;
+  }
+
+  String _formatDDay(DateTime targetDate) {
+    final diff = _daysRemaining(targetDate);
+    if (diff > 0) return 'D-$diff';
+    if (diff == 0) return 'D-Day';
+    return 'Closed';
+  }
+
+  CertExamSchedule? _nextSchedule(Certification cert) {
+    if (cert.schedules.isEmpty) return null;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    CertExamSchedule? nearest;
+    DateTime? nearestAnchor;
+
+    for (final s in cert.schedules) {
+      final anchor = s.applyEnd ?? s.examStart ?? s.examEnd;
+      if (anchor == null) continue;
+      final anchorDay = DateTime(anchor.year, anchor.month, anchor.day);
+      if (!anchorDay.isBefore(today)) {
+        if (nearestAnchor == null || anchorDay.isBefore(nearestAnchor)) {
+          nearest = s;
+          nearestAnchor = anchorDay;
+        }
+      }
+    }
+    return nearest ?? cert.schedules.first;
+  }
+
+  DateTime? _nextUpcomingDate(Certification cert) {
+    final s = _nextSchedule(cert);
+    if (s == null) return null;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    if (s.applyEnd != null) {
+      final d = DateTime(s.applyEnd!.year, s.applyEnd!.month, s.applyEnd!.day);
+      if (!d.isBefore(today)) return s.applyEnd;
+    }
+    if (s.examStart != null) {
+      final d =
+          DateTime(s.examStart!.year, s.examStart!.month, s.examStart!.day);
+      if (!d.isBefore(today)) return s.examStart;
+    }
+    return null;
+  }
+
+  String _formatCertScheduleHeadline(Certification cert) {
+    final s = _nextSchedule(cert);
+    if (s == null) return cert.scheduleType;
+
+    final fmt = DateFormat('MM/dd');
+    if (s.applyStart != null && s.applyEnd != null) {
+      final stageLabel =
+          (s.stage.isNotEmpty && s.stage != '단일') ? ' (${s.stage})' : '';
+      return '${fmt.format(s.applyStart!)}~${fmt.format(s.applyEnd!)}$stageLabel';
+    }
+    if (s.examStart != null) {
+      final endPart = s.examEnd != null && s.examEnd != s.examStart
+          ? '~${fmt.format(s.examEnd!)}'
+          : '';
+      return '${fmt.format(s.examStart!)}$endPart';
+    }
+    return s.round.isNotEmpty ? s.round : cert.scheduleType;
+  }
+
+  List<Certification> get _filteredCerts {
+    final recSet = _recommendedCertIds;
+    final query = _certSearchQuery.trim().toLowerCase();
+
+    final list = _allCerts.where((cert) {
+      if (_certOnlyRecommended && !recSet.contains(cert.id)) return false;
+      if (_certNoRestrictionOnly && cert.hasRestriction) return false;
+      if (_certPermanentOnly && cert.validityMonths != null) return false;
+
+      if (query.isEmpty) return true;
+      return cert.title.toLowerCase().contains(query) ||
+          cert.agency.toLowerCase().contains(query) ||
+          cert.category.toLowerCase().contains(query) ||
+          cert.aliases.any((a) => a.toLowerCase().contains(query));
+    }).toList();
+
+    list.sort((a, b) {
+      switch (_certSort) {
+        case _CertSort.recommended:
+          final recA = recSet.contains(a.id) ? 0 : 1;
+          final recB = recSet.contains(b.id) ? 0 : 1;
+          if (recA != recB) return recA.compareTo(recB);
+          return a.title.compareTo(b.title);
+        case _CertSort.upcoming:
+          final dateA = _nextUpcomingDate(a);
+          final dateB = _nextUpcomingDate(b);
+          if (dateA == null && dateB == null) {
+            return a.title.compareTo(b.title);
+          }
+          if (dateA == null) return 1;
+          if (dateB == null) return -1;
+          return dateA.compareTo(dateB);
+        case _CertSort.title:
+          return a.title.compareTo(b.title);
+      }
+    });
+
+    return list;
+  }
+
+  void _openCertFilterSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Filter Settings',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (_hasActiveCertFilter)
+                          TextButton(
+                            onPressed: () {
+                              setModalState(() {
+                                _certOnlyRecommended = false;
+                                _certNoRestrictionOnly = false;
+                                _certPermanentOnly = false;
+                              });
+                              setState(() {
+                                _certOnlyRecommended = false;
+                                _certNoRestrictionOnly = false;
+                                _certPermanentOnly = false;
+                              });
+                            },
+                            style: TextButton.styleFrom(
+                              foregroundColor: _kIndigo,
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Reset',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Recommended only'),
+                      value: _certOnlyRecommended,
+                      activeThumbColor: Colors.black,
+                      onChanged: (value) {
+                        setModalState(() => _certOnlyRecommended = value);
+                        setState(() => _certOnlyRecommended = value);
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('No eligibility restrictions'),
+                      value: _certNoRestrictionOnly,
+                      activeThumbColor: Colors.black,
+                      onChanged: (value) {
+                        setModalState(() => _certNoRestrictionOnly = value);
+                        setState(() => _certNoRestrictionOnly = value);
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Permanent validity only'),
+                      value: _certPermanentOnly,
+                      activeThumbColor: Colors.black,
+                      onChanged: (value) {
+                        setModalState(() => _certPermanentOnly = value);
+                        setState(() => _certPermanentOnly = value);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _openMyCertFormSheet({
+    UserCertification? editingCert,
+    Certification? prefillFromMaster,
+  }) async {
+    final result = await showModalBottomSheet<UserCertification>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _MyCertFormSheet(
+        allCerts: _allCerts,
+        editingCert: editingCert,
+        prefillFromMaster: prefillFromMaster,
+      ),
+    );
+
+    if (result == null || !mounted) return;
+    await _saveMyCertification(result, isEdit: editingCert != null);
+  }
+
+  Future<void> _saveMyCertification(
+    UserCertification myCert, {
+    required bool isEdit,
+  }) async {
+    if (_isMutatingMyCert) return;
+    setState(() => _isMutatingMyCert = true);
+    touchBlock(context, true);
+
+    try {
+      await CertificationRecommendationService.upsertMyCertification(
+        widget.ud,
+        myCert,
+        saveToDb: true,
+      );
+      if (!mounted) return;
+      setState(() {
+        _expandedMyCertIds.add(myCert.id);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isEdit
+                ? 'Certification updated.'
+                : 'Certification registered to My Certs.',
+          ),
+        ),
+      );
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to save certification. Please try again.'),
+        ),
+      );
+    } finally {
+      clearTouchBlock(context);
+      if (mounted) setState(() => _isMutatingMyCert = false);
+    }
+  }
+
+  Future<void> _confirmDeleteMyCert(UserCertification myCert) async {
+    if (_isMutatingMyCert) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text(
+            'Delete Certification',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+          content: Text(
+            'Are you sure you want to remove "${myCert.title}" from your certifications?',
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.5,
+              color: Colors.black87,
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(
+                  color: Colors.grey,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text(
+                'Delete',
+                style: TextStyle(
+                  color: _kUrgentRed,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isMutatingMyCert = true;
+      _deletingCertId = myCert.id;
+    });
+    touchBlock(context, true);
+
+    try {
+      await CertificationRecommendationService.removeMyCertification(
+        widget.ud,
+        myCert.id,
+        saveToDb: true,
+      );
+      if (!mounted) return;
+      setState(() {
+        _expandedMyCertIds.remove(myCert.id);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Certification deleted.')),
+      );
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to delete certification. Please try again.'),
+        ),
+      );
+    } finally {
+      clearTouchBlock(context);
+      if (mounted) {
+        setState(() {
+          _isMutatingMyCert = false;
+          _deletingCertId = null;
+        });
+      }
+    }
+  }
+
+  Widget _buildSegmentedTabBar() {
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: _kTrackGray,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              onTap: () => setState(() => _selectedCertTab = _CertTab.all),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _selectedCertTab == _CertTab.all ? Colors.black : Colors.transparent,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'All',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: _selectedCertTab == _CertTab.all ? Colors.white : _kTextSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: GestureDetector(
+              onTap: () => setState(() => _selectedCertTab = _CertTab.scraped),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _selectedCertTab == _CertTab.scraped ? Colors.black : Colors.transparent,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Scraped',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: _selectedCertTab == _CertTab.scraped ? Colors.white : _kTextSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: GestureDetector(
+              onTap: () => setState(() => _selectedCertTab = _CertTab.myCerts),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _selectedCertTab == _CertTab.myCerts ? Colors.black : Colors.transparent,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'My Certs',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: _selectedCertTab == _CertTab.myCerts ? Colors.white : _kTextSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isMutatingMyCert,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          title: const Text(
+            'Certifications',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              color: Colors.black,
+            ),
+          ),
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            onPressed: () => Navigator.pop(context),
+          ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: Colors.grey.shade200,
+            ),
+          ),
+        ),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: _buildSegmentedTabBar(),
+            ),
+            Expanded(
+              child: _selectedCertTab == _CertTab.all
+                  ? _buildAllCertsTab()
+                  : _selectedCertTab == _CertTab.scraped
+                      ? _buildScrapedTab()
+                      : _buildMyCertsTab(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------- 전체 탭 ----------------
+
+  Widget _buildAllCertsTab() {
+    final certs = _filteredCerts;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Container(
+            height: 46,
+            decoration: BoxDecoration(
+              color: _kSurfaceGray,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _kBorderGray),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: 14),
+                const Icon(Icons.search, color: _kTextMuted, size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _certSearchController,
+                    onChanged: (value) =>
+                        setState(() => _certSearchQuery = value),
+                    style: const TextStyle(fontSize: 14),
+                    decoration: const InputDecoration(
+                      hintText: 'Search certification, agency, or category',
+                      hintStyle: TextStyle(
+                        color: _kTextMuted,
+                        fontSize: 14,
+                      ),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+                if (_certSearchQuery.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18, color: _kTextMuted),
+                    onPressed: () {
+                      _certSearchController.clear();
+                      setState(() => _certSearchQuery = '');
+                    },
+                  ),
+                IconButton(
+                  icon: Icon(
+                    Icons.tune,
+                    size: 20,
+                    color: _hasActiveCertFilter ? _kIndigo : _kTextSecondary,
+                  ),
+                  onPressed: _openCertFilterSheet,
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${certs.length} ${certs.length == 1 ? 'cert' : 'certs'}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: _kTextSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              PopupMenuButton<_CertSort>(
+                color: Colors.white,
+                initialValue: _certSort,
+                onSelected: (value) => setState(() => _certSort = value),
+                itemBuilder: (context) => _CertSort.values
+                    .map(
+                      (s) => PopupMenuItem<_CertSort>(
+                        value: s,
+                        child: Text(
+                          s.label,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: _certSort == s
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _certSort.label,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF374151),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.keyboard_arrow_down,
+                      size: 18,
+                      color: Color(0xFF374151),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: _buildAllCertsListBody(certs)),
+      ],
+    );
+  }
+
+  Widget _buildAllCertsListBody(List<Certification> certs) {
+    if (_isCertLoading && _allCerts.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(color: Colors.black),
+      );
+    }
+
+    if (_certErrorMessage != null && _allCerts.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.wifi_off_rounded, size: 44, color: _kTextMuted),
+              const SizedBox(height: 12),
+              Text(
+                _certErrorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: _kTextSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton(
+                onPressed: _loadAllCertifications,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.black,
+                  side: const BorderSide(color: Color(0xFFD1D5DB)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (certs.isEmpty) {
+      return RefreshIndicator(
+        color: Colors.black,
+        onRefresh: () => _loadAllCertifications(showSnackBarOnError: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.45,
+              child: Center(
+                child: Text(
+                  (_certSearchQuery.isNotEmpty || _hasActiveCertFilter)
+                      ? 'No search results found.'
+                      : 'No certifications available.',
+                  style: const TextStyle(
+                    color: _kTextMuted,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      color: Colors.black,
+      onRefresh: () => _loadAllCertifications(showSnackBarOnError: true),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        itemCount: certs.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (context, index) => _buildCertListCard(certs[index]),
+      ),
+    );
+  }
+
+  Widget _buildCertListCard(Certification cert) {
+    final isRecommended = _recommendedCertIds.contains(cert.id);
+    final upcomingDate = _nextUpcomingDate(cert);
+    final String secondaryBadge =
+        upcomingDate != null ? _formatDDay(upcomingDate) : cert.certType;
+    final String scheduleHeadline = _formatCertScheduleHeadline(cert);
+    final String agencyAndCategory = cert.agency.isNotEmpty
+        ? '${cert.agency} · ${cert.category}'
+        : cert.category;
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CertificationDetailPage(
+                cert: cert,
+                isRecommended: isRecommended,
+                onRegisterToMyCerts: () {
+                  Navigator.pop(context);
+                  setState(() => _selectedCertTab = _CertTab.myCerts);
+                  _openMyCertFormSheet(prefillFromMaster: cert);
+                },
+              ),
+            ),
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _kBorderGray, width: 1),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (isRecommended) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _kSoftLavender,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              'Recommended',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _kIndigo,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _kTrackGray,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            secondaryBadge,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF4B5563),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      cert.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: _kTextPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      scheduleHeadline,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: _kTextPrimary,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      agencyAndCategory,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: _kTextSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: _kTextMuted,
+                size: 22,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScrapedTab() {
+    // 미구현
+    return const Text('미구현');
+  }
+
+  // ---------------- 나의 자격증 탭 ----------------
+
+  Widget _buildMyCertsTab() {
+    final myCerts = widget.ud.myCertList;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+          child: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton(
+              onPressed:
+                  _isMutatingMyCert ? null : () => _openMyCertFormSheet(),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _kSoftLavender,
+                disabledBackgroundColor: _kSoftLavender,
+                elevation: 0,
+                shadowColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: (_isMutatingMyCert && _deletingCertId == null)
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        color: _kIndigo,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_rounded, color: _kIndigo, size: 20),
+                        SizedBox(width: 8),
+                        Text(
+                          'Register My Certification',
+                          style: TextStyle(
+                            color: _kIndigo,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: myCerts.isEmpty
+              ? RefreshIndicator(
+                  color: Colors.black,
+                  onRefresh: _reloadMyCertifications,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      SizedBox(
+                        height: MediaQuery.of(context).size.height * 0.42,
+                        child: const Center(
+                          child: Text(
+                            'No registered certifications yet.',
+                            style: TextStyle(
+                              color: _kTextMuted,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : RefreshIndicator(
+                  color: Colors.black,
+                  onRefresh: _reloadMyCertifications,
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    itemCount: myCerts.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) =>
+                        _buildMyCertAccordionCard(myCerts[index]),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMyCertAccordionCard(UserCertification myCert) {
+    final isExpanded = _expandedMyCertIds.contains(myCert.id);
+    final dateFmt = DateFormat('yyyy.MM.dd');
+
+    final summaryParts = <String>[
+      if (myCert.agency.isNotEmpty) myCert.agency,
+      if (myCert.acquiredDate != null)
+        'Acquired ${dateFmt.format(myCert.acquiredDate!)}',
+      if (myCert.agency.isEmpty &&
+          myCert.acquiredDate == null &&
+          myCert.gradeOrScore.isNotEmpty)
+        myCert.gradeOrScore,
+    ];
+    final summaryText =
+        summaryParts.isNotEmpty ? summaryParts.join(' · ') : myCert.category;
+
+    final String expiryText;
+    if (myCert.expiryDate == null) {
+      expiryText = 'Permanent';
+    } else {
+      final formatted = dateFmt.format(myCert.expiryDate!);
+      expiryText = myCert.isExpired ? '$formatted (Expired)' : formatted;
+    }
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isExpanded ? const Color(0xFFD1D5DB) : _kBorderGray,
+          width: 1,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                onTap: () {
+                  setState(() {
+                    if (isExpanded) {
+                      _expandedMyCertIds.remove(myCert.id);
+                    } else {
+                      _expandedMyCertIds.add(myCert.id);
+                    }
+                  });
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    myCert.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: _kTextPrimary,
+                                    ),
+                                  ),
+                                ),
+                                if (myCert.isExpired) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFEF2F2),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Text(
+                                      'Expired',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: _kUrgentRed,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (!isExpanded) ...[
+                              const SizedBox(height: 5),
+                              Text(
+                                summaryText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: _kTextSecondary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        isExpanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        color: const Color(0xFF374151),
+                        size: 22,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (isExpanded) ...[
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 18,
+                  endIndent: 18,
+                  color: Color(0xFFF0F0F0),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 8),
+                  child: Column(
+                    children: [
+                      _buildKeyValueRow('Category', myCert.category),
+                      _buildKeyValueRow(
+                        'Issuing Agency',
+                        myCert.agency.isNotEmpty ? myCert.agency : '-',
+                        showTopBorder: true,
+                      ),
+                      _buildKeyValueRow(
+                        'Grade / Score',
+                        myCert.gradeOrScore.isNotEmpty
+                            ? myCert.gradeOrScore
+                            : '-',
+                        showTopBorder: true,
+                      ),
+                      _buildKeyValueRow(
+                        'Acquired Date',
+                        myCert.acquiredDate != null
+                            ? dateFmt.format(myCert.acquiredDate!)
+                            : '-',
+                        showTopBorder: true,
+                      ),
+                      _buildKeyValueRow(
+                        'Expiry Date',
+                        expiryText,
+                        showTopBorder: true,
+                        valueColor: myCert.isExpired ? _kUrgentRed : null,
+                      ),
+                      _buildKeyValueRow(
+                        'License No.',
+                        myCert.licenseNumber.isNotEmpty
+                            ? myCert.licenseNumber
+                            : '-',
+                        showTopBorder: true,
+                      ),
+                      if (myCert.memo.isNotEmpty)
+                        _buildKeyValueRow(
+                          'Memo',
+                          myCert.memo,
+                          showTopBorder: true,
+                          multiline: true,
+                        ),
+                      const Divider(
+                        height: 16,
+                        thickness: 1,
+                        color: Color(0xFFF0F0F0),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: _isMutatingMyCert
+                                ? null
+                                : () =>
+                                    _openMyCertFormSheet(editingCert: myCert),
+                            style: TextButton.styleFrom(
+                              foregroundColor: _kTextSecondary,
+                              minimumSize: Size.zero,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Edit',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            width: 1,
+                            height: 12,
+                            color: _kBorderGray,
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                          ),
+                          TextButton(
+                            onPressed: _isMutatingMyCert
+                                ? null
+                                : () => _confirmDeleteMyCert(myCert),
+                            style: TextButton.styleFrom(
+                              foregroundColor: _kUrgentRed,
+                              minimumSize: Size.zero,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: _deletingCertId == myCert.id
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      color: _kUrgentRed,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Delete',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKeyValueRow(
+    String label,
+    String value, {
+    bool showTopBorder = false,
+    bool multiline = false,
+    Color? valueColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: showTopBorder
+          ? const BoxDecoration(
+              border: Border(top: BorderSide(color: Color(0xFFF0F0F0))),
+            )
+          : null,
+      child: Row(
+        crossAxisAlignment:
+            multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 13.5, color: _kTextSecondary),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              maxLines: multiline ? null : 2,
+              overflow:
+                  multiline ? TextOverflow.visible : TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: valueColor ?? _kTextPrimary,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===========================================================================
+// 전체 탭에서 자격증 박스 선택 시 이동하는 자격증 상세 페이지
+// ===========================================================================
+
+class CertificationDetailPage extends StatelessWidget {
+  final Certification cert;
+  final bool isRecommended;
+  final VoidCallback? onRegisterToMyCerts;
+
+  const CertificationDetailPage({
+    super.key,
+    required this.cert,
+    this.isRecommended = false,
+    this.onRegisterToMyCerts,
+  });
+
+  String _formatDateRange(DateTime? start, DateTime? end) {
+    final fmt = DateFormat('yyyy.MM.dd');
+    if (start != null && end != null) {
+      if (start == end) return fmt.format(start);
+      return '${fmt.format(start)} ~ ${fmt.format(end)}';
+    }
+    if (start != null) return fmt.format(start);
+    if (end != null) return '~ ${fmt.format(end)}';
+    return '-';
+  }
+
+  Widget _sectionCard(IconData icon, String title, List<Widget> children) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _kBorderGray, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: _kSoftLavender,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: _kIndigo, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: _kTextPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value, {bool showTopBorder = false}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: showTopBorder
+          ? const BoxDecoration(
+              border: Border(top: BorderSide(color: Color(0xFFF0F0F0))),
+            )
+          : null,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 108,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 13.5, color: _kTextSecondary),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value.isEmpty ? '-' : value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: _kTextPrimary,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final feeFmt = NumberFormat('#,###');
+    final dateFmt = DateFormat('yyyy.MM.dd');
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: const Text(
+          'Certification Details',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+            color: Colors.black,
+          ),
+        ),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.black),
+          onPressed: () => Navigator.pop(context),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _kBorderGray),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (isRecommended)
+                      _pillBadge('Recommended', _kSoftLavender, _kIndigo),
+                    _pillBadge(
+                        cert.certType, _kTrackGray, const Color(0xFF4B5563)),
+                    _pillBadge(
+                        cert.category, _kTrackGray, const Color(0xFF4B5563)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  cert.title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: _kTextPrimary,
+                  ),
+                ),
+                if (cert.aliases.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    cert.aliases.join(' · '),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: _kTextMuted,
+                    ),
+                  ),
+                ],
+                if (cert.agency.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    cert.agency,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: _kTextSecondary,
+                    ),
+                  ),
+                ],
+                if (cert.description.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    cert.description,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Color(0xFF374151),
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _sectionCard(Icons.info_outline_rounded, 'Overview', [
+            _infoRow('Grade', cert.grade),
+            _infoRow('Schedule Type', cert.scheduleType, showTopBorder: true),
+            _infoRow('Eligibility', cert.eligibility, showTopBorder: true),
+            _infoRow('Exam Format', cert.examFormat, showTopBorder: true),
+            _infoRow('Pass Criteria', cert.passCriteria, showTopBorder: true),
+            _infoRow(
+              'Validity',
+              cert.validityMonths == null
+                  ? 'Permanent'
+                  : '${cert.validityMonths} months',
+              showTopBorder: true,
+            ),
+            if (cert.relatedJobs.isNotEmpty)
+              _infoRow(
+                'Related Jobs',
+                cert.relatedJobs.join(', '),
+                showTopBorder: true,
+              ),
+            if (cert.officialUrl.isNotEmpty)
+              _infoRow('Official Site', cert.officialUrl, showTopBorder: true),
+          ]),
+          if (cert.schedules.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _sectionCard(
+              Icons.calendar_today_rounded,
+              'Exam Schedules',
+              cert.schedules.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final s = entry.value;
+                return Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: idx > 0
+                      ? const BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: Color(0xFFF0F0F0)),
+                          ),
+                        )
+                      : null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            s.round.isNotEmpty
+                                ? s.round
+                                : 'Schedule ${idx + 1}',
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.bold,
+                              color: _kTextPrimary,
+                            ),
+                          ),
+                          if (s.stage.isNotEmpty && s.stage != '단일') ...[
+                            const SizedBox(width: 8),
+                            _pillBadge(s.stage, _kSoftLavender, _kIndigo),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (s.applyStart != null || s.applyEnd != null)
+                        _scheduleMetaRow(
+                          'Application',
+                          _formatDateRange(s.applyStart, s.applyEnd),
+                        ),
+                      if (s.examStart != null || s.examEnd != null)
+                        _scheduleMetaRow(
+                          'Exam Date',
+                          _formatDateRange(s.examStart, s.examEnd),
+                        ),
+                      if (s.resultDate != null)
+                        _scheduleMetaRow(
+                          'Result Date',
+                          dateFmt.format(s.resultDate!),
+                        ),
+                      if (s.fee > 0)
+                        _scheduleMetaRow(
+                          'Exam Fee',
+                          '${feeFmt.format(s.fee)} KRW',
+                        ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+          if (onRegisterToMyCerts != null) ...[
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: onRegisterToMyCerts,
+                icon: const Icon(Icons.add_rounded, color: _kIndigo, size: 20),
+                label: const Text(
+                  'Add to My Certs',
+                  style: TextStyle(
+                    color: _kIndigo,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _kSoftLavender,
+                  elevation: 0,
+                  shadowColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _pillBadge(String text, Color bg, Color fg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: fg,
+        ),
+      ),
+    );
+  }
+
+  Widget _scheduleMetaRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 13, color: _kTextSecondary),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: _kTextPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===========================================================================
+// 나의 자격증 등록 / 수정 바텀시트
+// ===========================================================================
+
+class _MyCertFormSheet extends StatefulWidget {
+  final List<Certification> allCerts;
+  final UserCertification? editingCert;
+  final Certification? prefillFromMaster;
+
+  const _MyCertFormSheet({
+    required this.allCerts,
+    this.editingCert,
+    this.prefillFromMaster,
+  });
+
+  @override
+  State<_MyCertFormSheet> createState() => _MyCertFormSheetState();
+}
+
+class _MyCertFormSheetState extends State<_MyCertFormSheet> {
+  final _formKey = GlobalKey<FormState>();
+
+  late final TextEditingController _titleController;
+  late final TextEditingController _categoryController;
+  late final TextEditingController _agencyController;
+  late final TextEditingController _gradeController;
+  late final TextEditingController _licenseNoController;
+  late final TextEditingController _memoController;
+
+  String? _linkedCertId;
+  int? _linkedValidityMonths;
+  DateTime? _acquiredDate;
+  DateTime? _expiryDate;
+  bool _isPermanent = true;
+
+  bool get _isEditing => widget.editingCert != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final edit = widget.editingCert;
+    final master = widget.prefillFromMaster;
+
+    _linkedCertId = edit?.certId ?? master?.id;
+    _linkedValidityMonths = master?.validityMonths;
+
+    _titleController =
+        TextEditingController(text: edit?.title ?? master?.title ?? '');
+    _categoryController =
+        TextEditingController(text: edit?.category ?? master?.category ?? '');
+    _agencyController =
+        TextEditingController(text: edit?.agency ?? master?.agency ?? '');
+    _gradeController = TextEditingController(
+      text: edit?.gradeOrScore ?? master?.grade ?? '',
+    );
+    _licenseNoController =
+        TextEditingController(text: edit?.licenseNumber ?? '');
+    _memoController = TextEditingController(text: edit?.memo ?? '');
+
+    _acquiredDate = edit?.acquiredDate;
+    _expiryDate = edit?.expiryDate;
+    _isPermanent = edit != null
+        ? edit.expiryDate == null
+        : (master?.validityMonths == null);
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _categoryController.dispose();
+    _agencyController.dispose();
+    _gradeController.dispose();
+    _licenseNoController.dispose();
+    _memoController.dispose();
+    super.dispose();
+  }
+
+  void _applyMasterCert(Certification? cert) {
+    if (cert == null) return;
+    setState(() {
+      _linkedCertId = cert.id;
+      _linkedValidityMonths = cert.validityMonths;
+      _titleController.text = cert.title;
+      _categoryController.text = cert.category;
+      _agencyController.text = cert.agency;
+      _gradeController.text = cert.grade;
+
+      if (cert.validityMonths == null) {
+        _isPermanent = true;
+        _expiryDate = null;
+      } else {
+        _isPermanent = false;
+        if (_acquiredDate != null) {
+          _expiryDate = DateTime(
+            _acquiredDate!.year,
+            _acquiredDate!.month + cert.validityMonths!,
+            _acquiredDate!.day,
+          );
+        }
+      }
+    });
+  }
+
+  Future<void> _pickDate({required bool isAcquired}) async {
+    final initial = isAcquired
+        ? (_acquiredDate ?? DateTime.now())
+        : (_expiryDate ?? DateTime.now().add(const Duration(days: 365)));
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(1990),
+      lastDate: DateTime(2100),
+    );
+
+    if (picked == null) return;
+    setState(() {
+      if (isAcquired) {
+        _acquiredDate = picked;
+        if (!_isPermanent &&
+            _linkedValidityMonths != null &&
+            _expiryDate == null) {
+          _expiryDate = DateTime(
+            picked.year,
+            picked.month + _linkedValidityMonths!,
+            picked.day,
+          );
+        }
+      } else {
+        _expiryDate = picked;
+      }
+    });
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final id = widget.editingCert?.id ??
+        'mycert_${DateTime.now().microsecondsSinceEpoch}';
+
+    final myCert = UserCertification(
+      id: id,
+      certId: _linkedCertId,
+      title: _titleController.text.trim(),
+      category: _categoryController.text.trim().isEmpty
+          ? '기타'
+          : _categoryController.text.trim(),
+      agency: _agencyController.text.trim(),
+      gradeOrScore: _gradeController.text.trim(),
+      acquiredDate: _acquiredDate,
+      expiryDate: _isPermanent ? null : _expiryDate,
+      licenseNumber: _licenseNoController.text.trim(),
+      memo: _memoController.text.trim(),
+    );
+
+    Navigator.pop(context, myCert);
+  }
+
+  InputDecoration _inputDecoration(String label, {String? hint}) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      labelStyle: const TextStyle(fontSize: 13.5, color: _kTextSecondary),
+      hintStyle: const TextStyle(fontSize: 13.5, color: _kTextMuted),
+      filled: true,
+      fillColor: _kSurfaceGray,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _kBorderGray),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _kBorderGray),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _kIndigo, width: 1.5),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final dateFmt = DateFormat('yyyy.MM.dd');
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 16 + bottomInset),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _isEditing
+                          ? 'Edit My Certification'
+                          : 'Register My Certification',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: _kTextPrimary,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close, color: _kTextSecondary),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (!_isEditing && widget.allCerts.isNotEmpty) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue:
+                        widget.allCerts.any((c) => c.id == _linkedCertId)
+                            ? _linkedCertId
+                            : null,
+                    decoration: _inputDecoration(
+                      'Select from DB (Optional)',
+                      hint: 'Or enter manually below',
+                    ),
+                    dropdownColor: Colors.white,
+                    isExpanded: true,
+                    items: widget.allCerts
+                        .map(
+                          (c) => DropdownMenuItem<String>(
+                            value: c.id,
+                            child: Text(
+                              c.title,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (id) {
+                      if (id == null) return;
+                      final found =
+                          widget.allCerts.firstWhere((c) => c.id == id);
+                      _applyMasterCert(found);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TextFormField(
+                  controller: _titleController,
+                  decoration: _inputDecoration(
+                    'Certification Name *',
+                    hint: 'e.g. 정보처리기사, SQLD, TOEIC',
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Please enter a certification name.'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _categoryController,
+                        decoration: _inputDecoration(
+                          'Category',
+                          hint: 'e.g. IT/소프트웨어',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _gradeController,
+                        decoration: _inputDecoration(
+                          'Grade / Score',
+                          hint: 'e.g. 기사, 920점',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _agencyController,
+                  decoration: _inputDecoration(
+                    'Issuing Agency',
+                    hint: 'e.g. 한국산업인력공단',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => _pickDate(isAcquired: true),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InputDecorator(
+                          decoration: _inputDecoration('Acquired Date'),
+                          child: Text(
+                            _acquiredDate != null
+                                ? dateFmt.format(_acquiredDate!)
+                                : 'Select date',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: _acquiredDate != null
+                                  ? _kTextPrimary
+                                  : _kTextMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: InkWell(
+                        onTap: _isPermanent
+                            ? null
+                            : () => _pickDate(isAcquired: false),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InputDecorator(
+                          decoration: _inputDecoration('Expiry Date'),
+                          child: Text(
+                            _isPermanent
+                                ? 'Permanent'
+                                : (_expiryDate != null
+                                    ? dateFmt.format(_expiryDate!)
+                                    : 'Select date'),
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: _isPermanent || _expiryDate == null
+                                  ? _kTextMuted
+                                  : _kTextPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Permanent validity (no expiry date)',
+                    style: TextStyle(fontSize: 13.5, color: _kTextPrimary),
+                  ),
+                  value: _isPermanent,
+                  activeThumbColor: Colors.black,
+                  onChanged: (value) {
+                    setState(() {
+                      _isPermanent = value;
+                      if (value) _expiryDate = null;
+                    });
+                  },
+                ),
+                TextFormField(
+                  controller: _licenseNoController,
+                  decoration: _inputDecoration(
+                    'License Number (Optional)',
+                    hint: 'e.g. SQLD-0541234',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _memoController,
+                  maxLines: 2,
+                  decoration: _inputDecoration(
+                    'Memo (Optional)',
+                    hint: 'Additional notes',
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: _submit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.black,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      _isEditing ? 'Save Changes' : 'Register',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

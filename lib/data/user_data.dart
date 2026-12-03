@@ -33,7 +33,8 @@ class Announcement {
   final String employmentType;
   final String workLocation;
 
-  Announcement({required this.id,
+  Announcement({
+    required this.id,
     required this.title,
     required this.startPeriod,
     required this.endPeriod,
@@ -48,8 +49,7 @@ class Announcement {
   });
 
   // Map으로 변환
-  Map<String, dynamic> toJson() =>
-      {
+  Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
         'startPeriod': startPeriod.toIso8601String(),
@@ -79,31 +79,6 @@ class Announcement {
       education: json['education']?.toString() ?? 'No requirement',
       employmentType: json['employmentType']?.toString() ?? 'Not specified',
       workLocation: json['workLocation']?.toString() ?? 'Not specified',
-    );
-  }
-}
-
-class Certification {
-  final String id;
-  final String title;
-
-  Certification({
-    required this.id,
-    required this.title,
-  });
-
-  // Map으로 변환
-  Map<String, dynamic> toJson() =>
-      {
-        'id': id,
-        'title': title,
-      };
-
-  // Announcement로 변환
-  factory Certification.fromJson(Map<String, dynamic> json) {
-    return Certification(
-      id: json['id'],
-      title: json['title'],
     );
   }
 }
@@ -143,8 +118,7 @@ class UserSettings {
       );
 
   // Map으로 변환
-  Map<String, dynamic> toJson() =>
-      {
+  Map<String, dynamic> toJson() => {
         'firstSetting': firstSetting,
         'feedbackStyle': feedbackStyle.name,
         'humanitiesJobs': humanitiesJobs,
@@ -157,7 +131,7 @@ class UserSettings {
     return UserSettings(
       firstSetting: json['firstSetting'] as bool? ?? false,
       feedbackStyle: FeedbackStyle.values.firstWhere(
-            (e) => e.name == json['feedbackStyle'],
+        (e) => e.name == json['feedbackStyle'],
         orElse: () => FeedbackStyle.soft,
       ),
       humanitiesJobs: List<String>.from(json['humanitiesJobs'] ?? []),
@@ -172,14 +146,15 @@ class UserData {
   final String id;
   final String password;
   final String name;
-  List<Certification> certList;
-  List<Announcement> ancList;
-  List<ScheduleItem> scheduleList;
+  List<Certification> certList; // 추천 자격증 목록
+  List<UserCertification> myCertList; // 보유 자격증 목록
+  List<Announcement> ancList; // 추천 공고 목록
+  List<ScheduleItem> scheduleList; // 달력 스케줄 목록
   Map<String, int> companyColors; // 기업 이름별 일정 색
-  UserSettings userSettings;
-  Map<String, String> resumeList;
-  String? activeSessionId;
-  List<String> scrapedIds;
+  UserSettings userSettings; // 사용자 설정 정보
+  Map<String, String> resumeList; // 저장된 자소서 목록
+  String? activeSessionId; // 현재 로그인중인 세션 아이디
+  List<String> scrapedIds; // 스크랩 공고 목록
 
   //임시저장(앱 껐다키면 초기화 / 껐다켜도 유지되게 ?)
   // 아직 load, save에 반영되지 않은 사항임, 코드 추가 필요
@@ -192,32 +167,35 @@ class UserData {
   String? draftResultJob; // 현재 첨삭 결과를 만들 때 선택한 직무
   //-------------------------------------------------------------------------
 
-  UserData({required this.id,
-    required this.password,
-    required this.name,
-    List<Certification>? certList,
-    List<Announcement>? ancList,
-    Map<String, String>? resumeList,
-    List<ScheduleItem>? scheduleList,
-    Map<String, int>? companyColors,
-    this.userSettings = const UserSettings(),
-    this.activeSessionId,
-    List<String>? scrapedIds})
+  UserData(
+      {required this.id,
+      required this.password,
+      required this.name,
+      List<Certification>? certList,
+      List<UserCertification>? myCertList,
+      List<Announcement>? ancList,
+      Map<String, String>? resumeList,
+      List<ScheduleItem>? scheduleList,
+      Map<String, int>? companyColors,
+      this.userSettings = const UserSettings(),
+      this.activeSessionId,
+      List<String>? scrapedIds})
       : ancList = ancList ?? [],
         certList = certList ?? [],
+        myCertList = myCertList ?? [],
         resumeList = resumeList ?? {},
         scheduleList = scheduleList ?? [],
         companyColors = companyColors ?? {},
         scrapedIds = scrapedIds ?? [];
 
   // Map으로 변환
-  Map<String, dynamic> toJson() =>
-      {
+  Map<String, dynamic> toJson() => {
         'id': id,
         'password': password,
         'name': name,
         'ancList': ancList.map((e) => e.toJson()).toList(),
         'certList': certList.map((e) => e.toJson()).toList(),
+        'myCertList': myCertList.map((e) => e.toJson()).toList(),
         'resumeList': resumeList,
         'scheduleList': scheduleList.map((e) => e.toJson()).toList(),
         'companyColors': companyColors,
@@ -234,12 +212,19 @@ class UserData {
       name: json['name'] ?? '',
       ancList: json['ancList'] != null
           ? (json['ancList'] as List)
-          .map((e) => Announcement.fromJson(e as Map<String, dynamic>))
-          .toList()
+              .map((e) => Announcement.fromJson(e as Map<String, dynamic>))
+              .toList()
           : [],
       certList: json['certList'] != null
           ? (json['certList'] as List)
-          .map((e) => Certification.fromJson(e as Map<String, dynamic>))
+              .map((e) => Certification.fromJson(e as Map<String, dynamic>))
+              .toList()
+          : [],
+      myCertList: json['myCertList'] != null
+          ? (json['myCertList'] as List)
+          .whereType()
+          .map((e) =>
+          UserCertification.fromJson(Map<String, dynamic>.from(e)))
           .toList()
           : [],
       resumeList: json['resumeList'] != null
@@ -248,8 +233,8 @@ class UserData {
       // ---- AI 사용 코드 ----
       scheduleList: json['scheduleList'] != null
           ? (json['scheduleList'] as List)
-          .map((e) => ScheduleItem.fromJson(e as Map<String, dynamic>))
-          .toList()
+              .map((e) => ScheduleItem.fromJson(e as Map<String, dynamic>))
+              .toList()
           : [],
       // --------------------
       companyColors: (json['companyColors'] as Map<String, dynamic>?)
@@ -280,7 +265,7 @@ class UserManager {
   static void Function()? onSessionExpired;
 
   static final CollectionReference _usersRef =
-  FirebaseFirestore.instance.collection('users');
+      FirebaseFirestore.instance.collection('users');
 
   // 네트워크 장기 단절 감지용 상태 및 콜백
   static int _verifyFailCount = 0;
@@ -297,9 +282,7 @@ class UserManager {
   // [동시로그인-후속우선] 새 고유 세션 ID 생성 및 로컬 저장
   static String generateSessionId() {
     final randomPart = Random.secure().nextInt(1 << 32).toRadixString(16);
-    return '${DateTime
-        .now()
-        .microsecondsSinceEpoch}_$randomPart';
+    return '${DateTime.now().microsecondsSinceEpoch}_$randomPart';
   }
 
   static Future<void> saveLocalSessionId(String sessionId) async {
@@ -400,9 +383,9 @@ class UserManager {
     try {
       // 4. 전체 문서 덮어쓰기 대신 activeSessionId 필드만 부분 업데이트
       await Network.run(() => _usersRef.doc(user.id).set(
-        {'activeSessionId': newSessionId},
-        SetOptions(merge: true),
-      ));
+            {'activeSessionId': newSessionId},
+            SetOptions(merge: true),
+          ));
 
       // 서버 반영 성공 시에만 로컬 상태 및 SharedPreferences 갱신
       await saveLocalSessionId(newSessionId);
@@ -418,8 +401,7 @@ class UserManager {
   // 로그인용: 내 문서 1건만 서버에서 읽기 (없으면 null, 네트워크 문제면 NetworkException)
   static Future<UserData?> fetchUser(String id) async {
     final doc = await Network.run(
-            () =>
-            _usersRef.doc(id).get(const GetOptions(source: Source.server)));
+        () => _usersRef.doc(id).get(const GetOptions(source: Source.server)));
     final rawData = doc.data();
     if (!doc.exists || rawData == null) return null;
     final ud = UserData.fromJson(Map<String, dynamic>.from(rawData as Map));
@@ -432,13 +414,12 @@ class UserManager {
   static Future<void> load() async {
     try {
       final snapshot = await Network.run(
-              () => _usersRef.get(const GetOptions(source: Source.server)));
+          () => _usersRef.get(const GetOptions(source: Source.server)));
       uds = snapshot.docs
           .where((doc) => doc.data() != null)
-          .map((doc) =>
-          UserData.fromJson(
-            Map<String, dynamic>.from(doc.data()! as Map),
-          ))
+          .map((doc) => UserData.fromJson(
+                Map<String, dynamic>.from(doc.data()! as Map),
+              ))
           .toList();
     } catch (e) {
       log('Firebase load 실패 또는 타임아웃, $e');
@@ -477,7 +458,7 @@ class UserManager {
 
     try {
       await Network.run(
-              () => _usersRef.doc(userToSave.id).set(userToSave.toJson()));
+          () => _usersRef.doc(userToSave.id).set(userToSave.toJson()));
       return true;
     } catch (e) {
       log('Firebase save 실패 또는 타임아웃, $e');
@@ -493,7 +474,7 @@ class UserManager {
       // get과 set을 트랜잭션으로 묶어 동시 가입 시 덮어쓰기 방지
       // firebase 트랜잭션으로 처리해 동시가입 오류 방지
       final added = await Network.run(
-            () => FirebaseFirestore.instance.runTransaction<bool>((tx) async {
+        () => FirebaseFirestore.instance.runTransaction<bool>((tx) async {
           final existing = await tx.get(docRef);
           if (existing.exists) {
             return false;
@@ -527,5 +508,344 @@ class UserManager {
       log('Firebase delete 실패 또는 타임아웃, $e');
       return false;
     }
+  }
+}
+
+// 자격증 관련 DB 코드
+
+// 날짜 변환 함수
+DateTime? _parseNullableDate(dynamic value) {
+  if (value == null) return null;
+  if (value is Timestamp) return value.toDate();
+  if (value is String && value.isNotEmpty) return DateTime.tryParse(value);
+  return null;
+}
+
+// 자격증 회차/단계별 시험 일정 모델
+class CertExamSchedule {
+  final String round;
+  final String stage;
+  final DateTime? applyStart;
+  final DateTime? applyEnd;
+  final DateTime? examStart;
+  final DateTime? examEnd;
+  final DateTime? resultDate;
+  final int fee;
+
+  const CertExamSchedule({
+    required this.round,
+    this.stage = '단일',
+    this.applyStart,
+    this.applyEnd,
+    this.examStart,
+    this.examEnd,
+    this.resultDate,
+    this.fee = 0,
+  });
+
+  CertExamSchedule copyWith({
+    String? round,
+    String? stage,
+    DateTime? applyStart,
+    DateTime? applyEnd,
+    DateTime? examStart,
+    DateTime? examEnd,
+    DateTime? resultDate,
+    int? fee,
+  }) {
+    return CertExamSchedule(
+      round: round ?? this.round,
+      stage: stage ?? this.stage,
+      applyStart: applyStart ?? this.applyStart,
+      applyEnd: applyEnd ?? this.applyEnd,
+      examStart: examStart ?? this.examStart,
+      examEnd: examEnd ?? this.examEnd,
+      resultDate: resultDate ?? this.resultDate,
+      fee: fee ?? this.fee,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'round': round,
+        'stage': stage,
+        'applyStart': applyStart?.toIso8601String(),
+        'applyEnd': applyEnd?.toIso8601String(),
+        'examStart': examStart?.toIso8601String(),
+        'examEnd': examEnd?.toIso8601String(),
+        'resultDate': resultDate?.toIso8601String(),
+        'fee': fee,
+      };
+
+  factory CertExamSchedule.fromJson(Map<String, dynamic> json) {
+    return CertExamSchedule(
+      round: json['round']?.toString() ?? '',
+      stage: json['stage']?.toString() ?? '단일',
+      applyStart: _parseNullableDate(json['applyStart']),
+      applyEnd: _parseNullableDate(json['applyEnd']),
+      examStart: _parseNullableDate(json['examStart']),
+      examEnd: _parseNullableDate(json['examEnd']),
+      resultDate: _parseNullableDate(json['resultDate']),
+      fee: (json['fee'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+// 전체 자격증 DB 및 추천 자격증(UserData.certList)용 마스터 모델
+class Certification {
+  final String id;
+  final String title;
+  final List<String> aliases;
+  final String category;
+  final List<String> relatedJobs;
+  final String certType;
+  final String grade;
+  final String agency;
+  final String scheduleType;
+  final List<CertExamSchedule> schedules;
+  final String eligibility;
+  final bool hasRestriction;
+  final String examFormat;
+  final String passCriteria;
+  final int? validityMonths;
+  final String officialUrl;
+  final String description;
+
+  const Certification({
+    required this.id,
+    required this.title,
+    this.aliases = const [],
+    this.category = '기타',
+    this.relatedJobs = const [],
+    this.certType = '국가기술자격',
+    this.grade = '단일등급',
+    this.agency = '',
+    this.scheduleType = '정기',
+    this.schedules = const [],
+    this.eligibility = '제한 없음',
+    this.hasRestriction = false,
+    this.examFormat = '',
+    this.passCriteria = '',
+    this.validityMonths,
+    this.officialUrl = '',
+    this.description = '',
+  });
+
+  Certification copyWith({
+    String? id,
+    String? title,
+    List<String>? aliases,
+    String? category,
+    List<String>? relatedJobs,
+    String? certType,
+    String? grade,
+    String? agency,
+    String? scheduleType,
+    List<CertExamSchedule>? schedules,
+    String? eligibility,
+    bool? hasRestriction,
+    String? examFormat,
+    String? passCriteria,
+    int? validityMonths,
+    String? officialUrl,
+    String? description,
+  }) {
+    return Certification(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      aliases: aliases ?? this.aliases,
+      category: category ?? this.category,
+      relatedJobs: relatedJobs ?? this.relatedJobs,
+      certType: certType ?? this.certType,
+      grade: grade ?? this.grade,
+      agency: agency ?? this.agency,
+      scheduleType: scheduleType ?? this.scheduleType,
+      schedules: schedules ?? this.schedules,
+      eligibility: eligibility ?? this.eligibility,
+      hasRestriction: hasRestriction ?? this.hasRestriction,
+      examFormat: examFormat ?? this.examFormat,
+      passCriteria: passCriteria ?? this.passCriteria,
+      validityMonths: validityMonths ?? this.validityMonths,
+      officialUrl: officialUrl ?? this.officialUrl,
+      description: description ?? this.description,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'aliases': aliases,
+        'category': category,
+        'relatedJobs': relatedJobs,
+        'certType': certType,
+        'grade': grade,
+        'agency': agency,
+        'scheduleType': scheduleType,
+        'schedules': schedules.map((s) => s.toJson()).toList(),
+        'eligibility': eligibility,
+        'hasRestriction': hasRestriction,
+        'examFormat': examFormat,
+        'passCriteria': passCriteria,
+        'validityMonths': validityMonths,
+        'officialUrl': officialUrl,
+        'description': description,
+      };
+
+  factory Certification.fromJson(Map<String, dynamic> json) {
+    return Certification(
+      id: json['id']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      aliases: json['aliases'] != null
+          ? List<String>.from(json['aliases'] as List)
+          : const [],
+      category: json['category']?.toString() ?? '기타',
+      relatedJobs: json['relatedJobs'] != null
+          ? List<String>.from(json['relatedJobs'] as List)
+          : const [],
+      certType: json['certType']?.toString() ?? '국가기술자격',
+      grade: json['grade']?.toString() ?? '단일등급',
+      agency: json['agency']?.toString() ?? '',
+      scheduleType: json['scheduleType']?.toString() ?? '정기',
+      schedules: json['schedules'] != null
+          ? (json['schedules'] as List)
+              .whereType()
+              .map((e) =>
+                  CertExamSchedule.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const [],
+      eligibility: json['eligibility']?.toString() ?? '제한 없음',
+      hasRestriction: json['hasRestriction'] as bool? ?? false,
+      examFormat: json['examFormat']?.toString() ?? '',
+      passCriteria: json['passCriteria']?.toString() ?? '',
+      validityMonths: (json['validityMonths'] as num?)?.toInt(),
+      officialUrl: json['officialUrl']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+    );
+  }
+}
+
+// 개별 사용자가 실제로 취득·보유한 '나의 자격증' 모델 (UserData.myCertList)
+class UserCertification {
+  final String id; // 내 자격증 항목 고유 ID (예: mycert_1733...)
+  final String? certId; // 전체 DB(Certification.id) 연결 ID (직접 입력 시 null)
+  final String title; // 자격증명
+  final String category; // 분야 (예: IT/소프트웨어, 어학)
+  final String agency; // 발급 기관
+  final String gradeOrScore; // 등급 또는 점수 (예: '기사', '1급', '920점', 'IH')
+  final DateTime? acquiredDate; // 취득일
+  final DateTime? expiryDate; // 만료일 (영구 유효면 null)
+  final String licenseNumber; // 자격증 번호/등록번호 (선택)
+  final String memo; // 개인 메모 (선택)
+
+  const UserCertification({
+    required this.id,
+    this.certId,
+    required this.title,
+    this.category = '기타',
+    this.agency = '',
+    this.gradeOrScore = '',
+    this.acquiredDate,
+    this.expiryDate,
+    this.licenseNumber = '',
+    this.memo = '',
+  });
+
+  // 만료 여부 확인 (만료일이 없으면 영구 유효 -> false)
+  bool get isExpired {
+    if (expiryDate == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expDay =
+        DateTime(expiryDate!.year, expiryDate!.month, expiryDate!.day);
+    return expDay.isBefore(today);
+  }
+
+  // 전체 자격증 DB의 Certification으로부터 바로 '나의 자격증' 생성
+  factory UserCertification.fromCertification(
+    Certification cert, {
+    String? id,
+    String? gradeOrScore,
+    DateTime? acquiredDate,
+    DateTime? expiryDate,
+    String licenseNumber = '',
+    String memo = '',
+  }) {
+    // 만료일을 직접 지정하지 않았고 취득일 + 유효기간이 있으면 자동 계산
+    DateTime? calculatedExpiry = expiryDate;
+    if (calculatedExpiry == null &&
+        acquiredDate != null &&
+        cert.validityMonths != null) {
+      calculatedExpiry = DateTime(
+        acquiredDate.year,
+        acquiredDate.month + cert.validityMonths!,
+        acquiredDate.day,
+      );
+    }
+
+    return UserCertification(
+      id: id ?? 'mycert_${DateTime.now().microsecondsSinceEpoch}',
+      certId: cert.id,
+      title: cert.title,
+      category: cert.category,
+      agency: cert.agency,
+      gradeOrScore: gradeOrScore ?? cert.grade,
+      acquiredDate: acquiredDate,
+      expiryDate: calculatedExpiry,
+      licenseNumber: licenseNumber,
+      memo: memo,
+    );
+  }
+
+  UserCertification copyWith({
+    String? id,
+    String? certId,
+    String? title,
+    String? category,
+    String? agency,
+    String? gradeOrScore,
+    DateTime? acquiredDate,
+    DateTime? expiryDate,
+    String? licenseNumber,
+    String? memo,
+  }) {
+    return UserCertification(
+      id: id ?? this.id,
+      certId: certId ?? this.certId,
+      title: title ?? this.title,
+      category: category ?? this.category,
+      agency: agency ?? this.agency,
+      gradeOrScore: gradeOrScore ?? this.gradeOrScore,
+      acquiredDate: acquiredDate ?? this.acquiredDate,
+      expiryDate: expiryDate ?? this.expiryDate,
+      licenseNumber: licenseNumber ?? this.licenseNumber,
+      memo: memo ?? this.memo,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'certId': certId,
+        'title': title,
+        'category': category,
+        'agency': agency,
+        'gradeOrScore': gradeOrScore,
+        'acquiredDate': acquiredDate?.toIso8601String(),
+        'expiryDate': expiryDate?.toIso8601String(),
+        'licenseNumber': licenseNumber,
+        'memo': memo,
+      };
+
+  factory UserCertification.fromJson(Map<String, dynamic> json) {
+    return UserCertification(
+      id: json['id']?.toString() ?? '',
+      certId: json['certId']?.toString(),
+      title: json['title']?.toString() ?? '',
+      category: json['category']?.toString() ?? '기타',
+      agency: json['agency']?.toString() ?? '',
+      gradeOrScore: json['gradeOrScore']?.toString() ?? '',
+      acquiredDate: _parseNullableDate(json['acquiredDate']),
+      expiryDate: _parseNullableDate(json['expiryDate']),
+      licenseNumber: json['licenseNumber']?.toString() ?? '',
+      memo: json['memo']?.toString() ?? '',
+    );
   }
 }

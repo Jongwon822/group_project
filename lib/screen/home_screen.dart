@@ -3,7 +3,8 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/screen/editing_screen.dart';
 import 'package:group_project/screen/feedback_screen.dart';
 import 'package:intl/intl.dart';
-import 'package:group_project/screen/view_all_screen.dart';
+import 'package:group_project/screen/career/job_list_screen.dart';
+import 'package:group_project/screen/career/cert_list_screen.dart';
 import 'package:group_project/data/job_recommendation.dart';
 
 // 이거 높이 조정할 일 있으면 주의해서 바꿔줘
@@ -172,7 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     context,
                     MaterialPageRoute(
                       builder: (context) =>
-                          DetailScreen(ud: widget.ud, type: 'anc'),
+                          JobListScreen(ud: widget.ud),
                     ),
                   );
                 },
@@ -296,7 +297,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   await Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => DetailScreen(ud: widget.ud, type: 'cert'),
+                      builder: (context) => CertListScreen(ud: widget.ud),
                     ),
                   );
                 },
