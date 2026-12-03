@@ -59,17 +59,25 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
         if (picked == null) return;
         setState(() => _date = picked);
     }
+    // 대소문자를 무시하고 이미 저장된 기업 이름 찾기 (없으면 null)
+    String? _findSavedCompany(String text) {
+        final String lower = text.trim().toLowerCase();
+        for (final String name in widget.companyColors.keys) {
+            if (name.toLowerCase() == lower) return name;
+        }
+        return null;
+    }
     // 이미 색이 정해진 기업이면 그 색을 자동으로 선택
     void _onCompanyChanged(String text) {
-      final saved = widget.companyColors[text.trim()];
-        if (saved != null) {
-          setState(() => _colorValue = saved);
+        final String? savedName = _findSavedCompany(text);
+        if (savedName != null) {
+            setState(() => _colorValue = widget.companyColors[savedName]!);
         }
     }
 
     // 입력한 내용으로 새 일정을 만들어 달력 화면에 돌려주기
       void _save() {
-        final company = _companyController.text.trim();
+        final company = _findSavedCompany(_companyController.text) ?? _companyController.text.trim();
         if (company.isNotEmpty) {
           widget.companyColors[company] = _colorValue;
         }
