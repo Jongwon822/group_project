@@ -23,13 +23,29 @@ class Announcement {
   final String title;
   final DateTime startPeriod;
   final DateTime endPeriod;
-  final String target;
+  final String target; // jobCategory + career
+  // 세부 정보 추가
+  final String company;
+  final String career;
+  final String jobCategory;
+  final String salary;
+  final String education;
+  final String employmentType;
+  final String workLocation;
 
   Announcement({required this.id,
     required this.title,
     required this.startPeriod,
     required this.endPeriod,
-    required this.target});
+    required this.target,
+    this.company = '',
+    this.jobCategory = '',
+    this.career = '',
+    this.salary = 'Negotiable',
+    this.education = 'No requirement',
+    this.employmentType = 'Not specified',
+    this.workLocation = 'Not specified',
+  });
 
   // Map으로 변환
   Map<String, dynamic> toJson() =>
@@ -39,6 +55,13 @@ class Announcement {
         'startPeriod': startPeriod.toIso8601String(),
         'endPeriod': endPeriod.toIso8601String(),
         'target': target,
+        'company': company,
+        'jobCategory': jobCategory,
+        'career': career,
+        'salary': salary,
+        'education': education,
+        'employmentType': employmentType,
+        'workLocation': workLocation,
       };
 
   // Announcement로 변환
@@ -49,6 +72,13 @@ class Announcement {
       startPeriod: DateTime.parse(json['startPeriod']),
       endPeriod: DateTime.parse(json['endPeriod']),
       target: json['target'],
+      career: json['career']?.toString() ?? '',
+      company: json['company']?.toString() ?? '',
+      jobCategory: json['jobCategory']?.toString() ?? '',
+      salary: json['salary']?.toString() ?? 'Negotiable',
+      education: json['education']?.toString() ?? 'No requirement',
+      employmentType: json['employmentType']?.toString() ?? 'Not specified',
+      workLocation: json['workLocation']?.toString() ?? 'Not specified',
     );
   }
 }
@@ -459,18 +489,22 @@ class UserManager {
   static Future<bool> add(UserData ud) async {
     try {
       final docRef = _usersRef.doc(ud.id);
-      final existing = await Network.run(
-              () => docRef.get(const GetOptions(source: Source.server)));
 
-      // 이미 존재하는 이메일이면 덮어쓰지 않고 false 반환
-      if (existing.exists) {
-        return false;
-      }
+      // get과 set을 트랜잭션으로 묶어 동시 가입 시 덮어쓰기 방지
+      // firebase 트랜잭션으로 처리해 동시가입 오류 방지
+      final added = await Network.run(
+            () => FirebaseFirestore.instance.runTransaction<bool>((tx) async {
+          final existing = await tx.get(docRef);
+          if (existing.exists) {
+            return false;
+          }
+          tx.set(docRef, ud.toJson());
+          return true;
+        }),
+      );
 
-      // 해당 유저의 ud 정보만 개별 문서로 저장
-      await Network.run(() => docRef.set(ud.toJson()));
+      if (!added) return false;
 
-      // 메모리 캐시(uds) 동기화
       uds.removeWhere((u) => u.id == ud.id);
       uds.add(ud);
       return true;

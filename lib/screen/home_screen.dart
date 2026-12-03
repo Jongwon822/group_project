@@ -4,16 +4,41 @@ import 'package:group_project/screen/editing_screen.dart';
 import 'package:group_project/screen/feedback_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:group_project/screen/view_all_screen.dart';
-
+import 'package:group_project/data/job_recommendation.dart';
 
 // 이거 높이 조정할 일 있으면 주의해서 바꿔줘
 // 위젯안에 위젯을 child로 계속 담다보니까 하나 고치면 나머지도 다 고쳐야됨!!
 
-class HomeScreen extends StatelessWidget {
-
+class HomeScreen extends StatefulWidget {
   final UserData ud;
 
   const HomeScreen({super.key, required this.ud});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _syncAliveRecommendationsOnEntry();
+  }
+
+  // 현재 세션에서 아직 체크하지 않았다면 전체 공고와 대조해 사라진 추천 공고 제거 후 UI 갱신
+  Future<void> _syncAliveRecommendationsOnEntry() async {
+    try {
+      final removed = await JobRecommendationService.pruneStaleRecommendedJobs(
+        widget.ud,
+        skipIfPrunedForSession: true,
+      );
+      if (removed > 0 && mounted) {
+        setState(() {});
+      }
+    } catch (_) {
+      // 일시적 네트워크 오류는 무시
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,9 +102,9 @@ class HomeScreen extends StatelessWidget {
                   // 스크롤을 통한 탭 이동을 막음
                   children: [
                     // 1번 탭 - 추천 공고 내용 (가로 리스트뷰 포함)
-                    _buildAnnouncementTab(ud.ancList, context),
+                    _buildAnnouncementTab(widget.ud.ancList, context),
                     // 2번 탭 - 추천 자격증 내용 (아직 안만듬)
-                    _buildCertificationTab(ud.certList, context),
+                    _buildCertificationTab(widget.ud.certList, context),
                     // 임시로 해둔거고 추천공고 만드는 함수처럼 추가해줘야함
                   ],
                 ),
@@ -92,15 +117,16 @@ class HomeScreen extends StatelessWidget {
                   Icons.description_outlined,
                   'Resume & Cover Letter Review',
                   'Get instant AI feedback to tailor your resume and cover letter for your target role.',
-                  'Start Review',
-                      () {
-                    Navigator.push(
-                      context, MaterialPageRoute(
-                        builder: (context) => EditingScreen(ud: ud,),
-                      ),
-                    );
-                  }
-              ),
+                  'Start Review', () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => EditingScreen(
+                      ud: widget.ud,
+                    ),
+                  ),
+                );
+              }),
 
               // 면접지원 페이지 이동 박스.
               _buildContentTile(
@@ -108,10 +134,11 @@ class HomeScreen extends StatelessWidget {
                 'Interview Prep & Feedback',
                 'Practice with tailored follow-up questions based on your profile and get scored feedback.',
                 'Start Interview',
-                    () {
+                () {
                   Navigator.push(
-                    context, MaterialPageRoute(
-                      builder: (context) => FeedbackScreen(ud: ud),
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => FeedbackScreen(ud: widget.ud),
                     ),
                   );
                 },
@@ -124,7 +151,8 @@ class HomeScreen extends StatelessWidget {
   }
 
   // 추천 공고 탭 전체 레이아웃
-  Widget _buildAnnouncementTab(List<Announcement> ancList, BuildContext context) {
+  Widget _buildAnnouncementTab(
+      List<Announcement> ancList, BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -139,17 +167,20 @@ class HomeScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context, MaterialPageRoute(
-                    builder: (context) => DetailScreen(ud: ud, type: 'anc'),
-                  ),
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          DetailScreen(ud: widget.ud, type: 'anc'),
+                    ),
                   );
                 },
                 style: TextButton.styleFrom(
                   minimumSize: Size.zero,
                   padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap, // 모바일 최소 터치영역(48px) 때문에 높이 넘치는 것 방지
+                  tapTargetSize: MaterialTapTargetSize
+                      .shrinkWrap, // 모바일 최소 터치영역(48px) 때문에 높이 넘치는 것 방지
                 ),
                 child: const Text(
                   'view all',
@@ -172,10 +203,11 @@ class HomeScreen extends StatelessWidget {
             itemBuilder: (context, index) {
               if (ancList.isEmpty) {
                 return Container(
-                  width: MediaQuery.of(context).size.width-32,
+                  width: MediaQuery.of(context).size.width - 32,
                   height: 155,
                   alignment: Alignment.center,
-                  child: const Text('No jobs found', style: TextStyle(color: Colors.grey)),
+                  child: const Text('No jobs found',
+                      style: TextStyle(color: Colors.grey)),
                 );
               } else {
                 return _buildAncDetailBox(
@@ -200,7 +232,7 @@ class HomeScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade200, width: 1.5),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 18,vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: Column(
         // 박스 안에 세로로 내용 배치
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,7 +276,8 @@ class HomeScreen extends StatelessWidget {
   }
 
   // 추천 자격증 탭 전체 레이아웃
-  Widget _buildCertificationTab(List<Certification> certList, BuildContext context) {
+  Widget _buildCertificationTab(
+      List<Certification> certList, BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -259,17 +292,19 @@ class HomeScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context, MaterialPageRoute(
-                    builder: (context) => DetailScreen(ud: ud, type: 'cert'),
-                  ),
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => DetailScreen(ud: widget.ud, type: 'cert'),
+                    ),
                   );
                 },
                 style: TextButton.styleFrom(
                   minimumSize: Size.zero,
                   padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap, // 모바일 최소 터치영역(48px) 때문에 높이 넘치는 것 방지
+                  tapTargetSize: MaterialTapTargetSize
+                      .shrinkWrap, // 모바일 최소 터치영역(48px) 때문에 높이 넘치는 것 방지
                 ),
                 child: const Text(
                   'view all',
@@ -292,10 +327,11 @@ class HomeScreen extends StatelessWidget {
             itemBuilder: (context, index) {
               if (certList.isEmpty) {
                 return Container(
-                  width: MediaQuery.of(context).size.width-32,
+                  width: MediaQuery.of(context).size.width - 32,
                   height: 155,
                   alignment: Alignment.center,
-                  child: const Text('No certification found', style: TextStyle(color: Colors.grey)),
+                  child: const Text('No certification found',
+                      style: TextStyle(color: Colors.grey)),
                 );
               } else {
                 return _buildCertDetailBox(
@@ -357,20 +393,14 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-
-
-
-
-
-
   // 첨삭하기랑 피드백하기 전용 위젯 만드는 함수
   Widget _buildContentTile(
-      IconData icon,
-      String title,
-      String content,
-      String buttonText,
-      VoidCallback onPressed,  //AI
-      ) {
+    IconData icon,
+    String title,
+    String content,
+    String buttonText,
+    VoidCallback onPressed, //AI
+  ) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       padding: const EdgeInsets.all(16),
@@ -403,13 +433,9 @@ class HomeScreen extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 16),
-
           Text(content, style: const TextStyle(fontSize: 14, height: 1.5)),
-
           const SizedBox(height: 20),
-
           SizedBox(
             width: double.infinity,
             height: 48,

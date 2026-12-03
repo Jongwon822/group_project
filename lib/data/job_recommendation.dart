@@ -19,6 +19,10 @@ class _RawJobPosting {
   final String career;
   final DateTime startPeriod;
   final DateTime endPeriod;
+  final String salary;
+  final String education;
+  final String employmentType;
+  final String workLocation;
 
   _RawJobPosting({
     required this.id,
@@ -28,6 +32,10 @@ class _RawJobPosting {
     required this.career,
     required this.startPeriod,
     required this.endPeriod,
+    required this.salary,
+    required this.education,
+    required this.employmentType,
+    required this.workLocation,
   });
 
   // 서울 열린데이터광장(GetJobInfo) 응답 매핑
@@ -52,6 +60,16 @@ class _RawJobPosting {
         json['RCEPT_CLOS_NM']?.toString(),
         fallback: now.add(const Duration(days: 30)),
       ),
+      salary: json['HOPE_WAGE']?.toString() ?? 'Negotiable',
+      education: json['ACDMCR_NM']?.toString() ??
+          json['ACDMCR_CMMN_CODE_SE_NM']?.toString() ??
+          'No requirement',
+      employmentType: json['EMPLYM_STLE_CMMN_MM']?.toString() ??
+          json['EMPLYM_STLE_CMMN_CODE_SE_NM']?.toString() ??
+          'Not specified',
+      workLocation: json['WORK_PARAR_BASS_ADRES_CN']?.toString() ??
+          json['BASS_ADRES_CN']?.toString() ??
+          'Not specified',
     );
   }
 
@@ -67,6 +85,11 @@ class _RawJobPosting {
       startPeriod:
           _parseDate(json['publication_date']?.toString(), fallback: now),
       endPeriod: now.add(const Duration(days: 30)),
+      salary: json['salary']?.toString() ?? 'Negotiable',
+      education: 'No requirement',
+      employmentType: json['job_type']?.toString() ?? 'Not specified',
+      workLocation:
+          'Remote (${json['candidate_required_location']?.toString() ?? 'worldwide'})',
     );
   }
 
@@ -87,6 +110,13 @@ class _RawJobPosting {
       startPeriod: startPeriod,
       endPeriod: endPeriod,
       target: '$jobCategory ($career)',
+      company: company,
+      jobCategory: jobCategory,
+      career: career,
+      salary: salary,
+      education: education,
+      employmentType: employmentType,
+      workLocation: workLocation,
     );
   }
 
@@ -108,7 +138,6 @@ class JobRecommendationService {
   // Firestore 전체 공고 저장 문서 (announcements/all)
   static final DocumentReference<Map<String, dynamic>> _allJobsDocRef =
       FirebaseFirestore.instance.collection('announcements').doc('all');
-
 
   // 마감 공고 판단
   static bool _isExpired(DateTime endPeriod, {DateTime? referenceDate}) {
@@ -171,7 +200,7 @@ class JobRecommendationService {
 
     try {
       await Network.run(
-            () => _allJobsDocRef.set({
+        () => _allJobsDocRef.set({
           'items': activeJobs.map((a) => a.toJson()).toList(),
           'updatedAt': FieldValue.serverTimestamp(),
         }),
@@ -281,8 +310,8 @@ class JobRecommendationService {
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       final List<dynamic> jobs = decoded['jobs'] ?? [];
       return jobs
-          .map((e) =>
-          _RawJobPosting.fromRemotiveJson(e as Map<String, dynamic>))
+          .map(
+              (e) => _RawJobPosting.fromRemotiveJson(e as Map<String, dynamic>))
           .where((job) => job.id.isNotEmpty)
           .toList();
     } on TimeoutException {
@@ -298,14 +327,34 @@ class JobRecommendationService {
   static Future<int> syncRecommendedJobs(
     UserData ud, {
     bool saveToDb = true,
+    List<Announcement>? cachedAllJobs,
   }) async {
     if (!await Network.isOnline()) {
       throw Network.offline;
     }
     // DB에서 전체공고 가져오기
-    final allJobs = await fetchAllJobsFromDb();
+    final fetchedAllJobs = cachedAllJobs ?? await fetchAllJobsFromDb();
+    final now = DateTime.now();
+    final allJobs = fetchedAllJobs
+        .where((job) => !_isExpired(job.endPeriod, referenceDate: now))
+        .toList();
+
     if (allJobs.isEmpty) {
-      log('Firestore에 저장된 전체 공고가 없습니다. refreshAllJobsInDb()를 먼저 호출하세요.');
+      log('추천 가능한 활성 공고가 없습니다.');
+      if (ud.ancList.isNotEmpty) {
+        final prevAncList = List<Announcement>.from(ud.ancList);
+        ud.ancList = [];
+        if (saveToDb) {
+          final saved = await UserManager.save(ud);
+          if (!saved) {
+            ud.ancList = prevAncList;
+            throw Network.noResponse;
+          }
+        }
+      }
+      if (ud.activeSessionId != null) {
+        _lastPrunedSessionId = ud.activeSessionId;
+      }
       return 0;
     }
 
@@ -325,10 +374,10 @@ Rules:
 
     final summaryList = allJobs
         .map((a) => {
-      'id': a.id,
-      'title': a.title,
-      'target': a.target,
-    })
+              'id': a.id,
+              'title': a.title,
+              'target': a.target,
+            })
         .toList();
 
     final userPrompt = '''
@@ -370,6 +419,11 @@ ${jsonEncode(summaryList)}
       }
     }
 
+    // 최신 전체 공고 기준으로 방금 재추천 완료했으므로 현재 세션 정리 완료 표시
+    if (ud.activeSessionId != null) {
+      _lastPrunedSessionId = ud.activeSessionId;
+    }
+
     return newRecommended.length;
   }
 
@@ -389,6 +443,70 @@ ${jsonEncode(summaryList)}
     }
   }
 
+  // 현재 세션에서 추천 공고 정리 완료 여부 추적 - 로그인 후 HomeScreen 중복 조회 방지
+  static String? _lastPrunedSessionId;
+
+  // 로그인/진입 시 ud.ancList가 전체 공고 DB에 살아있는지 확인하고, 사라졌거나 마감된 공고 제거
+  static Future<int> pruneStaleRecommendedJobs(
+    UserData ud, {
+    List<Announcement>? cachedAllJobs,
+    bool skipIfPrunedForSession = false,
+  }) async {
+    if (skipIfPrunedForSession &&
+        ud.activeSessionId != null &&
+        _lastPrunedSessionId == ud.activeSessionId) {
+      return 0;
+    }
+
+    if (ud.ancList.isEmpty) {
+      if (ud.activeSessionId != null) {
+        _lastPrunedSessionId = ud.activeSessionId;
+      }
+      return 0;
+    }
+
+    if (cachedAllJobs == null && !await Network.isOnline()) {
+      return 0;
+    }
+
+    final allJobs = cachedAllJobs ?? await fetchAllJobsFromDb();
+    final now = DateTime.now();
+
+    // 전체 공고 중 마감되지 않은 살아있는 공고 ID 맵 구성
+    final activeJobMap = <String, Announcement>{
+      for (final job in allJobs)
+        if (!_isExpired(job.endPeriod, referenceDate: now)) job.id: job,
+    };
+
+    final prevCount = ud.ancList.length;
+    final aliveRecommended = <Announcement>[];
+
+    for (final anc in ud.ancList) {
+      final latest = activeJobMap[anc.id];
+      if (latest != null) {
+        // 전체 공고에 살아있는 항목만 유지
+        aliveRecommended.add(latest);
+      }
+    }
+
+    final removedCount = prevCount - aliveRecommended.length;
+    ud.ancList = aliveRecommended;
+
+    if (removedCount > 0) {
+      final saved = await UserManager.save(ud);
+      if (!saved) {
+        // 서버 저장 실패 시 다음 진입 때 재시도하도록 _lastPrunedSessionId는 기록하지 않음
+        log('사라진 추천 공고 정리 결과 Firestore 저장 실패 (로컬 목록만 반영)');
+        return removedCount;
+      }
+      log('사라진/마감된 추천 공고 $removedCount건 제거 완료 (남은 추천: ${aliveRecommended.length}건)');
+    }
+
+    if (ud.activeSessionId != null) {
+      _lastPrunedSessionId = ud.activeSessionId;
+    }
+    return removedCount;
+  }
 
   /// [임시 테스트용] 기존 DB 목록에 없는 더미 공고만 추가
   static Future<int> seedMockJobsToDb() async {
@@ -397,144 +515,245 @@ ${jsonEncode(summaryList)}
     }
 
     final mockJobs = <Announcement>[
-      // --- 문과 / 마케팅·기획·디자인·경영 ---
+      // --- Business / Marketing / Product / Design / HR ---
       Announcement(
         id: 'mock_001',
-        title: '[넥스트랩] 퍼포먼스 마케터 채용',
+        title: '[NextLab] Performance Marketer',
         startPeriod: DateTime(2026, 11, 20),
-        endPeriod: DateTime(2026, 12, 7), // D-5
-        target: '마케팅 (신입/경력)',
+        endPeriod: DateTime(2026, 12, 7),
+        target: 'Marketing (Entry / Experienced)',
+        company: 'NextLab',
+        jobCategory: 'Marketing',
+        career: 'Entry / Experienced',
+        salary: 'Negotiable',
+        education: "Bachelor's degree or higher",
+        employmentType: 'Full-time',
+        workLocation: 'Gangnam-gu, Seoul',
       ),
       Announcement(
         id: 'mock_002',
         title: '[Metics Media] Content Creator - YouTube',
         startPeriod: DateTime(2026, 11, 13),
-        endPeriod: DateTime(2026, 12, 14), // D-12
-        target: 'Marketing (경력 무관)',
+        endPeriod: DateTime(2026, 12, 14),
+        target: 'Marketing (No experience required)',
+        company: 'Metics Media',
+        jobCategory: 'Marketing / Media',
+        career: 'No experience required',
+        salary: 'Determined after interview',
+        education: 'No education required',
+        employmentType: 'Full-time',
+        workLocation: 'Remote',
       ),
       Announcement(
         id: 'mock_003',
-        title: '[Coalition Technologies] Remote Marketing',
+        title: '[Coalition Technologies] Remote Marketing Specialist',
         startPeriod: DateTime(2026, 11, 11),
-        endPeriod: DateTime(2026, 12, 14), // D-12
-        target: 'Marketing (경력 무관)',
+        endPeriod: DateTime(2026, 12, 14),
+        target: 'Marketing (No experience required)',
+        company: 'Coalition Technologies',
+        jobCategory: 'Marketing',
+        career: 'No experience required',
+        salary: '\$50,000 - \$70,000 / yr',
+        education: 'No education required',
+        employmentType: 'Full-time',
+        workLocation: 'Remote',
       ),
       Announcement(
         id: 'mock_004',
-        title: '[토스] 프로덕트 매니저(PM) / 서비스 기획',
+        title: '[Toss] Product Manager (PM) / Service Planning',
         startPeriod: DateTime(2026, 11, 25),
         endPeriod: DateTime(2026, 12, 20),
-        target: '서비스 기획 (신입/경력)',
+        target: 'Service Planning (Entry / Experienced)',
+        company: 'Viva Republica (Toss)',
+        jobCategory: 'Product Management',
+        career: 'Entry / Experienced',
+        salary: 'Determined after interview',
+        education: 'No education required',
+        employmentType: 'Full-time',
+        workLocation: 'Gangnam-gu, Seoul',
       ),
       Announcement(
         id: 'mock_005',
-        title: '[CJ제일제당] 브랜드 마케팅 및 글로벌 영업',
+        title: '[CJ CheilJedang] Brand Marketing & Global Sales',
         startPeriod: DateTime(2026, 11, 18),
-        endPeriod: DateTime(2026, 12, 5), // D-3
-        target: '마케팅/영업 (신입)',
+        endPeriod: DateTime(2026, 12, 5),
+        target: 'Marketing / Sales (Entry-level)',
+        company: 'CJ CheilJedang',
+        jobCategory: 'Marketing / Sales',
+        career: 'Entry-level',
+        salary: 'In accordance with company policy',
+        education: "4-year Bachelor's degree or higher",
+        employmentType: 'Full-time',
+        workLocation: 'Jung-gu, Seoul',
       ),
       Announcement(
         id: 'mock_006',
-        title: '[카카오] People & Culture(인사/채용) 담당자',
+        title: '[Kakao] People & Culture (HR / Recruiting) Specialist',
         startPeriod: DateTime(2026, 11, 22),
         endPeriod: DateTime(2026, 12, 18),
-        target: '인사/HR (신입/경력)',
+        target: 'HR / Recruiting (2+ years experience)',
+        company: 'Kakao',
+        jobCategory: 'HR / Recruiting',
+        career: '2+ years',
+        // Default values test (salary, education, employmentType, workLocation omitted)
       ),
       Announcement(
         id: 'mock_007',
-        title: '[무신사] UX/UI 프로덕트 디자이너',
+        title: '[Musinsa] UX/UI Product Designer',
         startPeriod: DateTime(2026, 11, 28),
         endPeriod: DateTime(2026, 12, 25),
-        target: '디자인 (경력 1년 이상)',
+        target: 'Design (1+ year experience)',
+        company: 'Musinsa',
+        jobCategory: 'UX/UI Design',
+        career: '1+ year',
+        salary: 'Negotiable',
+        education: 'No education required',
+        employmentType: 'Full-time',
+        workLocation: 'Seongdong-gu, Seoul',
       ),
 
-      // --- 이과 / 개발·AI·데이터·엔지니어링 ---
+      // --- Engineering / Dev / AI / Data ---
       Announcement(
         id: 'mock_008',
-        title: '[네이버] AI / 머신러닝 엔지니어 신입 공채',
+        title: '[NAVER] AI / Machine Learning Engineer (New Grad)',
         startPeriod: DateTime(2026, 11, 24),
         endPeriod: DateTime(2026, 12, 15),
-        target: 'AI/ML 개발 (신입)',
+        target: 'AI/ML Engineering (Entry-level)',
+        company: 'NAVER',
+        jobCategory: 'AI / ML Engineering',
+        career: 'Entry-level',
+        salary: 'In accordance with company policy',
+        education: "Bachelor's degree or higher",
+        employmentType: 'Full-time',
+        workLocation: 'Bundang-gu, Seongnam-si, Gyeonggi-do',
       ),
       Announcement(
         id: 'mock_009',
-        title: '[삼성전자] 시스템반도체 설계 및 임베디드 SW 개발',
+        title:
+            '[Samsung Electronics] System Semiconductor Design & Embedded SW',
         startPeriod: DateTime(2026, 11, 15),
         endPeriod: DateTime(2026, 12, 10),
-        target: '하드웨어/임베디드 (신입)',
+        target: 'Hardware / Embedded (Entry-level)',
+        company: 'Samsung Electronics',
+        jobCategory: 'Hardware / Embedded',
+        career: 'Entry-level',
+        salary: 'In accordance with company policy',
+        education: "Bachelor's degree or higher",
+        employmentType: 'Full-time',
+        workLocation: 'Hwaseong-si, Gyeonggi-do',
       ),
       Announcement(
         id: 'mock_010',
-        title: '[우아한형제들] 모바일 앱 개발자 (Flutter / Android)',
+        title: '[Woowa Brothers] Mobile App Developer (Flutter / Android)',
         startPeriod: DateTime(2026, 11, 26),
         endPeriod: DateTime(2026, 12, 22),
-        target: '모바일 개발 (신입/경력)',
+        target: 'Mobile Development (Entry / Experienced)',
+        company: 'Woowa Brothers',
+        jobCategory: 'Mobile Development',
+        career: 'Entry / Experienced',
+        salary: 'Determined after interview',
+        education: 'No education required',
+        employmentType: 'Full-time',
+        workLocation: 'Songpa-gu, Seoul',
       ),
       Announcement(
         id: 'mock_011',
-        title: '[쿠팡] 백엔드 소프트웨어 엔지니어 (Java/Spring)',
+        title: '[Coupang] Backend Software Engineer (Java / Spring)',
         startPeriod: DateTime(2026, 11, 20),
-        endPeriod: DateTime(2026, 12, 2), // D-Day 테스트용
-        target: '백엔드 개발 (신입/경력)',
+        endPeriod: DateTime(2026, 12, 3),
+        // D-Day test (Dec 3, 2026)
+        target: 'Backend Development (3+ years experience)',
+        company: 'Coupang',
+        jobCategory: 'Backend Development',
+        career: '3+ years',
+        salary: 'Negotiable',
+        education: 'No education required',
+        employmentType: 'Full-time',
+        workLocation: 'Songpa-gu, Seoul',
       ),
       Announcement(
         id: 'mock_012',
-        title: '[당근] 데이터 분석가 (Data Analyst)',
+        title: '[Karrot] Data Analyst',
         startPeriod: DateTime(2026, 11, 27),
         endPeriod: DateTime(2026, 12, 28),
-        target: '데이터 분석 (경력 무관)',
+        target: 'Data Analytics (No experience required)',
+        company: 'Karrot',
+        jobCategory: 'Data Analytics',
+        career: 'No experience required',
+        salary: 'Determined after interview',
+        education: 'No education required',
+        employmentType: 'Full-time',
+        workLocation: 'Seocho-gu, Seoul',
       ),
       Announcement(
         id: 'mock_013',
-        title: '[현대자동차] 자율주행 인지 알고리즘 연구원',
+        title:
+            '[Hyundai Motor Company] Autonomous Driving Perception Researcher',
         startPeriod: DateTime(2026, 11, 19),
         endPeriod: DateTime(2026, 12, 19),
-        target: 'AI/로보틱스 (신입/석사)',
+        target: 'AI / Robotics (Entry / Master’s)',
+        company: 'Hyundai Motor Company',
+        jobCategory: 'AI / Robotics',
+        career: 'Entry / Experienced',
+        salary: 'In accordance with company policy',
+        education: "Master's degree or higher",
+        employmentType: 'Full-time',
+        workLocation: 'Hwaseong-si, Gyeonggi-do (Namyang R&D Center)',
       ),
       Announcement(
         id: 'mock_014',
-        title: '[LG CNS] 클라우드 인프라 및 DevOps 엔지니어',
+        title: '[LG CNS] Cloud Infrastructure & DevOps Engineer',
         startPeriod: DateTime(2026, 11, 21),
         endPeriod: DateTime(2026, 12, 31),
-        target: '클라우드/인프라 (신입)',
+        target: 'Cloud / Infrastructure (Entry-level)',
+        company: 'LG CNS',
+        jobCategory: 'Cloud / Infrastructure',
+        career: 'Entry-level',
+        // Default values test
       ),
 
-      // --- 마감 공고 필터('마감된 공고 제외') 테스트용 ---
+      // --- Expired Job Filter Test ---
       Announcement(
         id: 'mock_015',
-        title: '[SK텔레콤] 프론트엔드 웹 개발자 (마감 테스트)',
+        title: '[SK Telecom] Frontend Web Developer (Expired Test)',
         startPeriod: DateTime(2026, 11, 1),
-        endPeriod: DateTime(2026, 11, 28), // 마감
-        target: '프론트엔드 개발 (신입/경력)',
+        endPeriod: DateTime(2026, 11, 28),
+        // Expired
+        target: 'Frontend Development (Entry / Experienced)',
+        company: 'SK Telecom',
+        jobCategory: 'Frontend Development',
+        career: 'Entry / Experienced',
+        salary: 'Determined after interview',
+        education: "Bachelor's degree or higher",
+        employmentType: 'Full-time',
+        workLocation: 'Jung-gu, Seoul',
       ),
     ];
 
     try {
-      // 1. 기존 DB 공고 불러오기 (문서가 없으면 빈 리스트)
       final existingJobs = await fetchAllJobsFromDb();
       final existingIds = existingJobs.map((a) => a.id).toSet();
 
-      // 2. 기존 목록에 없는 ID만 선별하여 추가
       final jobsToAdd =
-      mockJobs.where((job) => !existingIds.contains(job.id)).toList();
+          mockJobs.where((job) => !existingIds.contains(job.id)).toList();
 
       if (jobsToAdd.isEmpty) {
-        log('추가할 신규 더미 공고가 없습니다. (기존 ${existingJobs.length}건 유지)');
+        log('No new mock jobs to add. (Kept ${existingJobs.length} existing)');
         return 0;
       }
 
       final mergedJobs = [...existingJobs, ...jobsToAdd];
 
       await Network.run(
-            () => _allJobsDocRef.set({
+        () => _allJobsDocRef.set({
           'items': mergedJobs.map((a) => a.toJson()).toList(),
           'updatedAt': FieldValue.serverTimestamp(),
         }),
       );
-      log('더미 공고 ${jobsToAdd.length}건 추가 완료 (총 ${mergedJobs.length}건)');
+      log('Added ${jobsToAdd.length} mock jobs (Total: ${mergedJobs.length})');
       return jobsToAdd.length;
     } on FirebaseException catch (e) {
-      log('더미 공고 저장 실패: ${e.code} / ${e.message}');
+      log('Failed to save mock jobs: ${e.code} / ${e.message}');
       if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
         throw Network.noResponse;
       }

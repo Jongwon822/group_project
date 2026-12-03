@@ -19,6 +19,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   String errorMessage = '';
   bool _isLoading = false;
+  bool _obscurePassword1 = true;
+  bool _obscurePassword2 = true;
 
   // 사용이 끝난 컨트롤러는 dispose()
   @override
@@ -159,7 +161,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         Expanded(
                           child: TextField(
                             maxLength: 20,
-                            obscureText: true,
+                            obscureText: _obscurePassword1,
                             controller: _password1,
                             decoration: const InputDecoration(
                               hintText: 'Enter your password',
@@ -169,13 +171,42 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: () {
+                            setState(() {
+                              _obscurePassword1 = !_obscurePassword1;
+                            });
+                          },
+                          icon: Icon(
+                            _obscurePassword1
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                            size: 20,
+                            color: Colors.grey,
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        const SizedBox(width: 6),
                         ValueListenableBuilder<TextEditingValue>(
                           valueListenable: _password1,
                           builder: (context, value, _) {
-                            return Text(
-                              '${value.text.length}/20',
+                            final len = value.text.length;
+                            return Text.rich(
+                              TextSpan(
+                                children: [
+                                  if (len < 10)
+                                    const TextSpan(
+                                      text: '0',
+                                      style: TextStyle(color: Colors.transparent),
+                                    ),
+                                  TextSpan(text: '$len/20'),
+                                ],
+                              ),
                               style: const TextStyle(
                                 fontSize: 12,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             );
                           },
@@ -197,7 +228,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         Expanded(
                           child: TextField(
                             maxLength: 20,
-                            obscureText: true,
+                            obscureText: _obscurePassword2,
                             controller: _password2,
                             decoration: const InputDecoration(
                               hintText: 'Confirm your password',
@@ -207,13 +238,42 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: () {
+                            setState(() {
+                              _obscurePassword2 = !_obscurePassword2;
+                            });
+                          },
+                          icon: Icon(
+                            _obscurePassword2
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                            size: 20,
+                            color: Colors.grey,
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        const SizedBox(width: 6),
                         ValueListenableBuilder<TextEditingValue>(
                           valueListenable: _password2,
                           builder: (context, value, _) {
-                            return Text(
-                              '${value.text.length}/20',
+                            final len = value.text.length;
+                            return Text.rich(
+                              TextSpan(
+                                children: [
+                                  if (len < 10)
+                                    const TextSpan(
+                                      text: '0',
+                                      style: TextStyle(color: Colors.transparent),
+                                    ),
+                                  TextSpan(text: '$len/20'),
+                                ],
+                              ),
                               style: const TextStyle(
                                 fontSize: 12,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             );
                           },
@@ -327,7 +387,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   // 회원가입 완료 하면 작동할 함수
   Future<void> _registerSuccess(BuildContext context) async {
-
     if (_isLoading) return;
     setState(() {
       _isLoading = true;
@@ -340,7 +399,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       final bool isAdded = await UserManager.add(
         UserData(
-          id: _email.text.trim(),
+          id: _email.text.trim().toLowerCase(), // 이메일은 대소문자 구분 안하기로 통일
           password: _password1.text,
           name: _name.text.trim(),
         ),
