@@ -586,7 +586,7 @@ class _EditingScreenState extends State<EditingScreen> {
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(16),
                   child: Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
@@ -605,13 +605,13 @@ class _EditingScreenState extends State<EditingScreen> {
                           decoration: const InputDecoration(
                             hintText: '결과 출력',
                             border: InputBorder.none,
-                            contentPadding: EdgeInsets.all(14),
+                            contentPadding: EdgeInsets.all(16),
                           ),
                         ),
 
                         //이 첨삭 결과를 만들 때 사용한 원문을 보여준다.
                         SingleChildScrollView(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(16),
                           child: SelectableText(
                             widget.ud.draftResultEssay ??
                                 '이 첨삭 결과에 저장된 원문이 없어요.',
