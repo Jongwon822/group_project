@@ -93,19 +93,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                               ),
                                               ),
         );
-        if (newItem == null) return;
-        widget.ud.scheduleList.add(newItem);
-        final bool saved = await UserManager.save(widget.ud);
-        if (!mounted) return;
-        if (!saved) {
-          widget.ud.scheduleList.remove(newItem);
-          _showSaveError();
-          return;
-        }
+        if (newItem == null || !mounted) return;
         setState(() {
+            widget.ud.scheduleList.add(newItem);
             _selectedDay = newItem.date;
             _focusedMonth = DateTime(newItem.date.year, newItem.date.month, 1);
         });
+        final bool saved = await UserManager.save(widget.ud);
+        if (saved) return;
+        widget.ud.scheduleList.remove(newItem);
+        if (!mounted) return;
+        setState(() {});
+        _showSaveError();
     }
     // 일정 카드를 길게 누르면 확인 창을 띄우고, 삭제를 누르면 내 일정에서 지우기
     Future<void> _confirmDelete(ScheduleItem e) async {
@@ -127,17 +126,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ],
             ),
         );
-        if (ok != true) return;
+        if (ok != true || !mounted) return;
         final int index = widget.ud.scheduleList.indexWhere((s) => s.id == e.id);
-        widget.ud.scheduleList.removeWhere((s) => s.id == e.id);
+        if (index == -1) return;
+        setState(() => widget.ud.scheduleList.removeAt(index));
         final bool saved = await UserManager.save(widget.ud);
+        if (saved) return;
+        widget.ud.scheduleList.insert(index.clamp(0, widget.ud.scheduleList.length), e);
         if (!mounted) return;
-        if (!saved) {
-          widget.ud.scheduleList.insert(index, e);
-          _showSaveError();
-          return;
-        }
         setState(() {});
+        _showSaveError();
     }
 
     // 오늘 기준 D-day 글자 만들기 (D-3, D-Day, D+2)
