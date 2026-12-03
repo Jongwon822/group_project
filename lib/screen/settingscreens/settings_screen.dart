@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:group_project/data/user_data.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'settings_edit_screen.dart';
-
+import 'package:group_project/utils/block_overlay.dart';
 // 데이터들 몽땅 ud로 통합시켯습니다. 이러면 provider와 storage파일은 필요없겟네요
 // sectioncard로 카드틀 생성, infoRow로 카드내 글 생서함다
 class SettingScreen extends StatefulWidget {
@@ -18,7 +18,11 @@ class SettingScreen extends StatefulWidget {
 class _SettingScreenState extends State<SettingScreen> {
 
   bool _isDeleting = false;
-
+  @override
+  void dispose() {
+    clearTouchBlock(context); // 삭제 중에 화면이 닫혀도 터치 잠금이 남지 않게
+    super.dispose();
+  }
   Widget _sectionCard(IconData icon, String title, List<Widget> rows) {
     return Container(
       width: double.infinity,
@@ -157,17 +161,34 @@ class _SettingScreenState extends State<SettingScreen> {
     setState(() {
       _isDeleting = true;
     });
+    touchBlock(context, true); // 삭제 중에는 로그아웃·탭 이동 같은 다른 터치 막기
 
-    await UserManager.delete(widget.ud.id);
-    // main.dart의 _Logout()이 삭제된 문서를 다시 save()하지 않도록 로컬 세션 분리
-    await UserManager.clearSavedSessionId();
-    widget.ud.activeSessionId = '';
-    await _deleteAutoLogin();
+    // 서버에서 실제로 지워졌을 때만 true (오프라인·타임아웃이면 false)
+    final bool deleted = await UserManager.delete(widget.ud.id);
+    if (deleted) {
+      // main.dart의 _Logout()이 삭제된 문서를 다시 save()하지 않도록 로컬 세션 분리
+      await UserManager.clearSavedSessionId();
+      widget.ud.activeSessionId = '';
+      await _deleteAutoLogin();
+    }
 
     if (!mounted) return;
+    clearTouchBlock(context);
     setState(() {
       _isDeleting = false;
     });
+
+    if (!deleted) {
+      // 계정이 그대로 남아 있으니 로그아웃하지 않고 안내만
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not delete your account. Please check your internet connection and try again.',
+          ),
+        ),
+      );
+      return;
+    }
 
     widget.logout();
   }
