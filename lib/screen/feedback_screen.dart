@@ -467,6 +467,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                   readOnly: showFeedback || isLoadingFeedback,
                   minLines: 6,
                   maxLines: 12,
+                  maxLength: 1000,
                   keyboardType: TextInputType.multiline,
                   decoration: InputDecoration(
                     hintText: '여기에 답변을 입력하세요',

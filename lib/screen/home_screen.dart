@@ -424,11 +424,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Icon(icon, color: const Color(0xFF4F46E5), size: 24),
               ),
               const SizedBox(width: 16),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+              // 남은 폭 안에서만 그리기 (좁은 폰·큰 글씨에서 넘침 방지)
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],

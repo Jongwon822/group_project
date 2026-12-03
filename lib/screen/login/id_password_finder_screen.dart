@@ -73,7 +73,12 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
                               'Enter your email')
                       : widget.selection == 'id'
                           ? _output('Find Email', output)
-                          : _output('Find Password', output)
+                          : _output(
+                              'Find Password',
+                              _maskPassword(output),
+                              note:
+                                  'For your security, only the first 2 characters are shown.',
+                            )
                 ],
               ),
             ),
@@ -83,7 +88,14 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
     );
   }
 
-  Widget _output(String title, String output) {
+  // 비밀번호는 앞 2글자만 보여 주고 나머지는 *로 가림 (예: ab******)
+  String _maskPassword(String pw) {
+    if (pw.length <= 2) return '*' * pw.length;
+    return pw.substring(0, 2) + '*' * (pw.length - 2);
+  }
+
+  // note: 결과 상자 아래에 작게 보여 줄 안내 (없으면 생략)
+  Widget _output(String title, String output, {String? note}) {
     return Column(children: [
       Text(
         title,
@@ -104,6 +116,14 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
             output,
             style: const TextStyle(fontSize: 18),
           )),
+      if (note != null) ...[
+        const SizedBox(height: 12),
+        Text(
+          note,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 13, color: Colors.grey),
+        ),
+      ],
     ]);
   }
 
@@ -171,7 +191,8 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
               Expanded(
                 child: TextField(
                   maxLength: widget.selection == 'id' ? 20 : 30,
-                  obscureText: widget.selection == 'id' ? _obscurePassword : false,
+                  obscureText:
+                      widget.selection == 'id' ? _obscurePassword : false,
                   controller: _text2,
                   decoration: InputDecoration(
                     hintText: hintText,
@@ -181,7 +202,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              if (widget.selection == 'id')... {
+              if (widget.selection == 'id') ...{
                 IconButton(
                   onPressed: () {
                     setState(() {
@@ -189,9 +210,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
                     });
                   },
                   icon: Icon(
-                    _obscurePassword
-                        ? Icons.visibility_off
-                        : Icons.visibility,
+                    _obscurePassword ? Icons.visibility_off : Icons.visibility,
                     size: 20,
                     color: Colors.grey,
                   ),
@@ -199,7 +218,9 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
                   constraints: const BoxConstraints(),
                   visualDensity: VisualDensity.compact,
                 ),
-                const SizedBox(width: 6,)
+                const SizedBox(
+                  width: 6,
+                )
               },
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: _text2,

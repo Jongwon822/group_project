@@ -164,7 +164,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             obscureText: _obscurePassword1,
                             controller: _password1,
                             decoration: const InputDecoration(
-                              hintText: 'Enter your password',
+                              hintText: 'Password (6+ characters)',
                               border: InputBorder.none,
                               counterText: '',
                             ),
@@ -378,6 +378,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
     if (password1.contains(' ') || password2.contains(' ')) {
       return 'Password cannot contain spaces.';
+    }
+    if (password1.length < 6) {
+      return 'Password must be at least 6 characters.';
     }
     if (password1 != password2) {
       return 'Passwords do not match.';

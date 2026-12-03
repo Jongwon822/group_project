@@ -237,6 +237,7 @@ class _EditingScreenState extends State<EditingScreen> {
                         ),
                         child: TextField(
                           controller: _textController1,
+                          maxLength: 5000,
                           maxLines: null,
                           expands: true,
                           keyboardType: TextInputType.multiline,
