@@ -21,6 +21,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
   String output = '';
   bool findCheck = false;
   bool _isLoading = false;
+  bool _obscurePassword = true;
 
   // 사용이 끝난 컨트롤러는 dispose()
   @override
@@ -133,7 +134,6 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
               Expanded(
                 child: TextField(
                   maxLength: 20,
-                  obscureText: true,
                   controller: _text1,
                   decoration: const InputDecoration(
                     hintText: 'Enter your name',
@@ -171,7 +171,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
               Expanded(
                 child: TextField(
                   maxLength: widget.selection == 'id' ? 20 : 30,
-                  obscureText: widget.selection == 'id',
+                  obscureText: widget.selection == 'id' ? _obscurePassword : false,
                   controller: _text2,
                   decoration: InputDecoration(
                     hintText: hintText,
@@ -181,17 +181,53 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
                 ),
               ),
               const SizedBox(width: 8),
+              if (widget.selection == 'id')... {
+                IconButton(
+                  onPressed: () {
+                    setState(() {
+                      _obscurePassword = !_obscurePassword;
+                    });
+                  },
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_off
+                        : Icons.visibility,
+                    size: 20,
+                    color: Colors.grey,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  visualDensity: VisualDensity.compact,
+                ),
+                const SizedBox(width: 6,)
+              },
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: _text2,
                 builder: (context, value, _) {
-                  return Text(
-                    widget.selection == 'id'
-                        ? '${value.text.length}/20'
-                        : '${value.text.length}/30',
-                    style: const TextStyle(
-                      fontSize: 12,
-                    ),
-                  );
+                  final len = value.text.length;
+                  return widget.selection == 'id'
+                      ? Text.rich(
+                          TextSpan(
+                            children: [
+                              if (len < 10)
+                                const TextSpan(
+                                  text: '0',
+                                  style: TextStyle(color: Colors.transparent),
+                                ),
+                              TextSpan(text: '$len/20'),
+                            ],
+                          ),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        )
+                      : Text(
+                          '${value.text.length}/30',
+                          style: const TextStyle(
+                            fontSize: 12,
+                          ),
+                        );
                 },
               ),
             ],
@@ -204,9 +240,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
           width: 300,
           height: 48,
           child: ElevatedButton(
-            onPressed: _isLoading
-                ? null
-                : _onFindPressed,
+            onPressed: _isLoading ? null : _onFindPressed,
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.black,
               elevation: 0,

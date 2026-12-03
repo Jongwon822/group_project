@@ -3,14 +3,15 @@ import 'package:group_project/data/user_data.dart';
 import 'package:intl/intl.dart';
 import 'package:group_project/data/job_recommendation.dart';
 import 'package:group_project/data/network.dart';
+import 'package:group_project/utils/block_overlay.dart';
 
 enum _JobTab { all, scraped }
 
 enum _JobSort {
-  recommended('추천순'),
-  deadline('마감순'),
-  latest('최신순'),
-  title('이름순');
+  recommended('Recommended'),
+  deadline('Deadline'),
+  latest('Latest'),
+  title('Title');
 
   const _JobSort(this.label);
 
@@ -38,13 +39,24 @@ class _DetailScreenState extends State<DetailScreen> {
   _JobTab _selectedTab = _JobTab.all;
   _JobSort _sort = _JobSort.recommended;
   String _searchQuery = '';
-  bool _hideExpired = false;
+
+  bool _onlyRecommended = false; // 추천 공고만 보기
+  bool _entryLevelOnly = false; // 신입·경력무관 공고만 보기
+  bool _closingSoonOnly = false; // 마감 임박(D-7 이내) 공고만 보기
+  bool _recentOnly = false; // 최근 등록(7일 이내) 공고만 보기
+
+  // 필터 적용 여부
+  bool get _hasActiveFilter =>
+      _onlyRecommended || _entryLevelOnly || _closingSoonOnly || _recentOnly;
 
   // 북마크 토글용
   late final Set<String> _bookmarkedIds =
       Set<String>.from(widget.ud.scrapedIds);
+  late Set<String> _lastSavedBookmarkedIds =
+      Set<String>.from(widget.ud.scrapedIds);
   bool _isSavingBookmark = false;
   bool _hasPendingBookmarkSave = false;
+  bool _shouldNotifySaveError = false;
 
   Set<String> get _recommendedIds => widget.ud.ancList.map((e) => e.id).toSet();
 
@@ -70,6 +82,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
   @override
   void dispose() {
+    clearTouchBlock(context);
     _searchController.dispose();
     super.dispose();
   }
@@ -82,11 +95,20 @@ class _DetailScreenState extends State<DetailScreen> {
 
     try {
       final jobs = await JobRecommendationService.fetchAllJobsFromDb();
+      // [추가] 전체 공고 조회 시 사라진/마감된 추천 공고도 함께 정리
+      try {
+        await JobRecommendationService.pruneStaleRecommendedJobs(
+          widget.ud,
+          cachedAllJobs: jobs,
+        );
+      } catch (_) {}
+
       if (!mounted) return;
       setState(() {
         _allJobs = jobs;
         _isLoading = false;
       });
+      _cleanupGhostBookmarks();
     } on NetworkException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -99,7 +121,8 @@ class _DetailScreenState extends State<DetailScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      const msg = '공고를 불러오는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+      const msg =
+          'An error occurred while loading job postings. Please try again later.';
       setState(() {
         _errorMessage = msg;
         _isLoading = false;
@@ -115,13 +138,54 @@ class _DetailScreenState extends State<DetailScreen> {
     if (_isRefreshingDb) return;
     setState(() => _isRefreshingDb = true);
 
+    touchBlock(context, true);
+
     try {
       final totalCount = await JobRecommendationService.refreshAllJobsInDb();
+      final freshJobs = await JobRecommendationService.fetchAllJobsFromDb();
+
+      int? recommendedCount;
+      String? recommendError;
+
+      // [추가] 갱신된 전체 공고를 바탕으로 추천 공고 재선별 및 Firestore 저장
+      try {
+        recommendedCount = await JobRecommendationService.syncRecommendedJobs(
+          widget.ud,
+          saveToDb: true,
+          cachedAllJobs: freshJobs,
+        );
+      } on NetworkException catch (e) {
+        recommendError = e.message;
+      } catch (_) {
+        recommendError =
+        'Job postings updated ($totalCount total), but failed to update recommendations.';
+      }
+
+      // [추가] AI 재추천이 실패했더라도, 전체 공고에서 사라진 기존 추천 공고는 제거
+      if (recommendedCount == null) {
+        try {
+          await JobRecommendationService.pruneStaleRecommendedJobs(
+            widget.ud,
+            cachedAllJobs: freshJobs,
+          );
+        } catch (_) {}
+      }
+
       if (!mounted) return;
+      setState(() {
+        _allJobs = freshJobs;
+        _errorMessage = null;
+        _isLoading = false;
+      });
+      _cleanupGhostBookmarks();
+
+      final snackText = recommendedCount != null
+          ? 'Job postings updated. ($totalCount total, $recommendedCount recommended)'
+          : (recommendError ??
+          'Job postings updated ($totalCount total), but failed to update recommendations.');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('공고가 갱신되었습니다. (총 $totalCount건)')),
+        SnackBar(content: Text(snackText)),
       );
-      await _loadAllJobs();
     } on NetworkException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -129,9 +193,11 @@ class _DetailScreenState extends State<DetailScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('공고 갱신 중 오류가 발생했습니다.')),
+        const SnackBar(
+            content: Text('An error occurred while updating job postings.')),
       );
     } finally {
+      clearTouchBlock(context);
       if (mounted) {
         setState(() => _isRefreshingDb = false);
       }
@@ -145,11 +211,32 @@ class _DetailScreenState extends State<DetailScreen> {
     return end.difference(today).inDays;
   }
 
+  // 최근 등록 공고 필터용 - 등록일로부터 경과 일수 계산
+  int _daysSincePosted(DateTime startPeriod) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final start =
+        DateTime(startPeriod.year, startPeriod.month, startPeriod.day);
+    return today.difference(start).inDays;
+  }
+
+  // 신입, 경력무관 공고 필터용 - target 문자열 키워드 판별
+  bool _isEntryLevel(String target) {
+    final lower = target.toLowerCase();
+    return lower.contains('신입') ||
+        lower.contains('무관') ||
+        lower.contains('관계없음') ||
+        lower.contains('any experience') ||
+        lower.contains('no experience') ||
+        lower.contains('entry') ||
+        lower.contains('intern');
+  }
+
   String _formatDDay(DateTime endPeriod) {
     final diff = _daysRemaining(endPeriod);
     if (diff > 0) return 'D-$diff';
     if (diff == 0) return 'D-Day';
-    return '마감';
+    return 'Closed';
   }
 
   int _compareByDeadline(Announcement a, Announcement b) {
@@ -166,13 +253,24 @@ class _DetailScreenState extends State<DetailScreen> {
     final source = _selectedTab == _JobTab.all
         ? _allJobs
         : _combinedJobs
-            .where((anc) => _bookmarkedIds.contains(anc.id))
-            .toList();
+        .where((anc) => _bookmarkedIds.contains(anc.id))
+        .toList();
     final query = _searchQuery.trim().toLowerCase();
 
     final list = source.where((anc) {
-      if (_hideExpired && _daysRemaining(anc.endPeriod) < 0) {
+      if (_onlyRecommended && !recommendedSet.contains(anc.id)) {
         return false;
+      }
+      if (_entryLevelOnly && !_isEntryLevel(anc.target)) {
+        return false;
+      }
+      if (_closingSoonOnly) {
+        final daysLeft = _daysRemaining(anc.endPeriod);
+        if (daysLeft < 0 || daysLeft > 7) return false;
+      }
+      if (_recentOnly) {
+        final daysSince = _daysSincePosted(anc.startPeriod);
+        if (daysSince < 0 || daysSince > 7) return false;
       }
       if (query.isEmpty) return true;
       return anc.title.toLowerCase().contains(query) ||
@@ -215,22 +313,92 @@ class _DetailScreenState extends State<DetailScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      '필터 설정',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    // 헤더에 Reset 버튼 추가
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Filter Settings',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (_hasActiveFilter)
+                          TextButton(
+                            onPressed: () {
+                              setModalState(() {
+                                _onlyRecommended = false;
+                                _entryLevelOnly = false;
+                                _closingSoonOnly = false;
+                                _recentOnly = false;
+                              });
+                              setState(() {
+                                _onlyRecommended = false;
+                                _entryLevelOnly = false;
+                                _closingSoonOnly = false;
+                                _recentOnly = false;
+                              });
+                            },
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFF1F5ADD),
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Reset',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 12),
+                    // 추천 공고만 보기
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('마감된 공고 제외'),
-                      value: _hideExpired,
+                      title: const Text('Recommended only'),
+                      value: _onlyRecommended,
                       activeThumbColor: Colors.black,
                       onChanged: (value) {
-                        setModalState(() => _hideExpired = value);
-                        setState(() => _hideExpired = value);
+                        setModalState(() => _onlyRecommended = value);
+                        setState(() => _onlyRecommended = value);
+                      },
+                    ),
+                    // 신입·경력무관 공고만 보기
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Entry-level / Any experience'),
+                      value: _entryLevelOnly,
+                      activeThumbColor: Colors.black,
+                      onChanged: (value) {
+                        setModalState(() => _entryLevelOnly = value);
+                        setState(() => _entryLevelOnly = value);
+                      },
+                    ),
+                    // 마감 임박 공고만 보기 (D-7 이내)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Closing soon (within 7 days)'),
+                      value: _closingSoonOnly,
+                      activeThumbColor: Colors.black,
+                      onChanged: (value) {
+                        setModalState(() => _closingSoonOnly = value);
+                        setState(() => _closingSoonOnly = value);
+                      },
+                    ),
+                    // 최근 등록 공고만 보기 (7일 이내)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Recently posted (within 7 days)'),
+                      value: _recentOnly,
+                      activeThumbColor: Colors.black,
+                      onChanged: (value) {
+                        setModalState(() => _recentOnly = value);
+                        setState(() => _recentOnly = value);
                       },
                     ),
                   ],
@@ -244,11 +412,28 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   // 북마크
-  Future<void> _toggleBookmark(String id) async {
-    final wasBookmarked = _bookmarkedIds.contains(id);
+  // DB 및 추천 목록 어디에도 없는 만료/삭제 공고 ID 정리
+  void _cleanupGhostBookmarks() {
+    // 서버 공고가 비어있는 비정상 상황에서는 기존 스크랩 보호를 위해 생략
+    if (_allJobs.isEmpty) return;
+
+    final validIds = _combinedJobs.map((anc) => anc.id).toSet();
+    final ghostIds = _bookmarkedIds.difference(validIds);
+    if (ghostIds.isEmpty) return;
 
     setState(() {
-      if (wasBookmarked) {
+      _bookmarkedIds.removeAll(ghostIds);
+      widget.ud.scrapedIds = _bookmarkedIds.toList();
+    });
+
+    // 백그라운드 정리이므로 실패 시 에러 스낵바는 띄우지 않음
+    _persistBookmarks(silent: true);
+  }
+
+  // 북마크 토글
+  Future<void> _toggleBookmark(String id) async {
+    setState(() {
+      if (_bookmarkedIds.contains(id)) {
         _bookmarkedIds.remove(id);
       } else {
         _bookmarkedIds.add(id);
@@ -256,16 +441,14 @@ class _DetailScreenState extends State<DetailScreen> {
       widget.ud.scrapedIds = _bookmarkedIds.toList();
     });
 
-    await _persistBookmarks(
-      rollbackId: id,
-      wasBookmarked: wasBookmarked,
-    );
+    await _persistBookmarks();
   }
 
-  Future<void> _persistBookmarks({
-    required String rollbackId,
-    required bool wasBookmarked,
-  }) async {
+  Future<void> _persistBookmarks({bool silent = false}) async {
+    if (!silent) {
+      _shouldNotifySaveError = true;
+    }
+
     if (_isSavingBookmark) {
       _hasPendingBookmarkSave = true;
       return;
@@ -275,28 +458,35 @@ class _DetailScreenState extends State<DetailScreen> {
     try {
       do {
         _hasPendingBookmarkSave = false;
+        final snapshot = Set<String>.from(_bookmarkedIds);
+        widget.ud.scrapedIds = snapshot.toList();
+
         final saved = await UserManager.save(widget.ud);
-        if (!saved) {
+        if (saved) {
+          _lastSavedBookmarkedIds = snapshot;
+        } else {
           if (mounted) {
             setState(() {
-              if (wasBookmarked) {
-                _bookmarkedIds.add(rollbackId);
-              } else {
-                _bookmarkedIds.remove(rollbackId);
-              }
+              _bookmarkedIds
+                ..clear()
+                ..addAll(_lastSavedBookmarkedIds);
               widget.ud.scrapedIds = _bookmarkedIds.toList();
             });
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('스크랩 저장에 실패했습니다. 네트워크 연결을 확인해 주세요.'),
-              ),
-            );
+            if (_shouldNotifySaveError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                      'Failed to save bookmark. Please check your network connection.'),
+                ),
+              );
+            }
           }
           break;
         }
       } while (_hasPendingBookmarkSave);
     } finally {
       _isSavingBookmark = false;
+      _shouldNotifySaveError = false;
     }
   }
 
@@ -308,199 +498,204 @@ class _DetailScreenState extends State<DetailScreen> {
 
     final jobs = _filteredJobs;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: const Text(
-          '채용 공고',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-            color: Colors.black,
-          ),
-        ),
-        centerTitle: true,
+    return PopScope(
+      canPop: !_isRefreshingDb,
+      child: Scaffold(
         backgroundColor: Colors.white,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
-        ),
-      ),
-      body: Column(
-        children: [
-          // 1. 전체 / 스크랩 탭 + 공고 갱신 버튼
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-            child: Row(
-              children: [
-                _buildTabPill('전체', _JobTab.all),
-                const SizedBox(width: 8),
-                _buildTabPill('스크랩', _JobTab.scraped),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _isRefreshingDb ? null : _refreshJobsInDb,
-                  icon: _isRefreshingDb
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Color(0xFF374151),
-                          ),
-                        )
-                      : const Icon(
-                          Icons.refresh_rounded,
-                          size: 16,
-                          color: Color(0xFF374151),
-                        ),
-                  label: Text(
-                    _isRefreshingDb ? '갱신 중...' : '공고 갱신',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF374151),
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    backgroundColor: const Color(0xFFF3F4F6),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                ),
-              ],
+        appBar: AppBar(
+          title: const Text(
+            'Job Postings',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              color: Colors.black,
             ),
           ),
-
-          // 2. 검색바 + 필터 아이콘
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Container(
-              height: 46,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF6F7F9),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            onPressed: () => Navigator.pop(context),
+          ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child:
+                Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
+          ),
+        ),
+        body: Column(
+          children: [
+            // 1. 전체 / 스크랩 탭 + 공고 갱신 버튼
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
               child: Row(
                 children: [
-                  const SizedBox(width: 14),
-                  const Icon(Icons.search, color: Color(0xFF9CA3AF), size: 22),
+                  _buildTabPill('All', _JobTab.all),
                   const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (value) =>
-                          setState(() => _searchQuery = value),
-                      style: const TextStyle(fontSize: 14),
-                      decoration: const InputDecoration(
-                        hintText: '기업명, 공고명, 직무 검색',
-                        hintStyle: TextStyle(
-                          color: Color(0xFF9CA3AF),
-                          fontSize: 14,
-                        ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: EdgeInsets.zero,
+                  _buildTabPill('Scraped', _JobTab.scraped),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: _isRefreshingDb ? null : _refreshJobsInDb,
+                    icon: _isRefreshingDb
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF374151),
+                            ),
+                          )
+                        : const Icon(
+                            Icons.refresh_rounded,
+                            size: 16,
+                            color: Color(0xFF374151),
+                          ),
+                    label: Text(
+                      _isRefreshingDb ? 'Updating...' : 'Refresh',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF374151),
                       ),
                     ),
-                  ),
-                  if (_searchQuery.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.close,
-                          size: 18, color: Color(0xFF9CA3AF)),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                      },
+                    style: TextButton.styleFrom(
+                      backgroundColor: const Color(0xFFF3F4F6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 7),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
                     ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.tune,
-                      size: 20,
-                      color: _hideExpired
-                          ? const Color(0xFF1F5ADD)
-                          : const Color(0xFF6B7280),
-                    ),
-                    onPressed: _openFilterSheet,
                   ),
                 ],
               ),
             ),
-          ),
 
-          // 3. 총 N건 & 정렬 드롭다운
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '총 ${jobs.length}건',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF6B7280),
-                    fontWeight: FontWeight.w500,
-                  ),
+            // 2. 검색바 + 필터 아이콘
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Container(
+                height: 46,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF6F7F9),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
                 ),
-                PopupMenuButton<_JobSort>(
-                  color: Colors.white,
-                  initialValue: _sort,
-                  onSelected: (value) => setState(() => _sort = value),
-                  itemBuilder: (context) => _JobSort.values
-                      .map(
-                        (s) => PopupMenuItem<_JobSort>(
-                          value: s,
-                          child: Text(
-                            s.label,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: _sort == s
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 14),
+                    const Icon(Icons.search,
+                        color: Color(0xFF9CA3AF), size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (value) =>
+                            setState(() => _searchQuery = value),
+                        style: const TextStyle(fontSize: 14),
+                        decoration: const InputDecoration(
+                          hintText: 'Search company, title, or role',
+                          hintStyle: TextStyle(
+                            color: Color(0xFF9CA3AF),
+                            fontSize: 14,
+                          ),
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ),
+                    if (_searchQuery.isNotEmpty)
+                      IconButton(
+                        icon: const Icon(Icons.close,
+                            size: 18, color: Color(0xFF9CA3AF)),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      ),
+                    IconButton(
+                      icon: Icon(
+                        Icons.tune,
+                        size: 20,
+                        color: _hasActiveFilter
+                            ? const Color(0xFF1F5ADD)
+                            : const Color(0xFF6B7280),
+                      ),
+                      onPressed: _openFilterSheet,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // 3. 총 N건 & 정렬 드롭다운
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '${jobs.length} ${jobs.length == 1 ? 'job' : 'jobs'}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF6B7280),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  PopupMenuButton<_JobSort>(
+                    color: Colors.white,
+                    initialValue: _sort,
+                    onSelected: (value) => setState(() => _sort = value),
+                    itemBuilder: (context) => _JobSort.values
+                        .map(
+                          (s) => PopupMenuItem<_JobSort>(
+                            value: s,
+                            child: Text(
+                              s.label,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: _sort == s
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
                             ),
                           ),
+                        )
+                        .toList(),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _sort.label,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF374151),
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      )
-                      .toList(),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _sort.label,
-                        style: const TextStyle(
-                          fontSize: 13,
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.keyboard_arrow_down,
+                          size: 18,
                           color: Color(0xFF374151),
-                          fontWeight: FontWeight.w500,
                         ),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                        color: Color(0xFF374151),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
 
-          // 4. 공고 리스트 영역
-          Expanded(
-            child: _buildJobListBody(jobs),
-          ),
-        ],
+            // 4. 공고 리스트 영역
+            Expanded(
+              child: _buildJobListBody(jobs),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -568,7 +763,7 @@ class _DetailScreenState extends State<DetailScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                child: const Text('다시 시도'),
+                child: const Text('Retry'),
               ),
             ],
           ),
@@ -587,11 +782,11 @@ class _DetailScreenState extends State<DetailScreen> {
               height: MediaQuery.of(context).size.height * 0.45,
               child: Center(
                 child: Text(
-                  _searchQuery.isNotEmpty
-                      ? '검색 결과가 없습니다.'
+                    (_searchQuery.isNotEmpty || _hasActiveFilter)
+                      ? 'No search results found.'
                       : (_selectedTab == _JobTab.scraped
-                          ? '저장된 채용 공고가 없습니다.'
-                          : '등록된 채용 공고가 없습니다.'),
+                          ? 'No saved job postings.'
+                          : 'No job postings available.'),
                   style: const TextStyle(
                     color: Color(0xFF9CA3AF),
                     fontSize: 15,
@@ -645,7 +840,7 @@ class _DetailScreenState extends State<DetailScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Text(
-                    '추천',
+                    'Recommended',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,

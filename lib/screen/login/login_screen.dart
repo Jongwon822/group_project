@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:group_project/screen/login/id_password_finder_screen.dart';
 import 'package:group_project/data/network.dart';
 import 'package:group_project/utils/block_overlay.dart';
+import 'package:group_project/data/job_recommendation.dart';
 
 class LoginScreen extends StatefulWidget {
   final ValueChanged<String> login;
@@ -22,6 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool autoLogin = false;
   String errorMessage = '';
   bool _isLoading = false;
+  bool _obscurePassword = true;
 
   // 사용이 끝난 컨트롤러는 dispose()
   @override
@@ -105,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         Expanded(
                           child: TextField(
                             maxLength: 20,
-                            obscureText: true,
+                            obscureText: _obscurePassword,
                             controller: _password,
                             decoration: const InputDecoration(
                               hintText: 'Enter your password',
@@ -115,6 +117,24 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: () {
+                            setState(() {
+                              _obscurePassword = !_obscurePassword;
+                            });
+                          },
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                            size: 20,
+                            color: Colors.grey,
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        const SizedBox(width: 6,),
                         ValueListenableBuilder<TextEditingValue>(
                           valueListenable: _password,
                           builder: (context, value, _) {
@@ -230,7 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           padding: EdgeInsets.zero,
                         ),
                         child: const Text(
-                          "Forget password?",
+                          "Forgot password?",
                           style: TextStyle(
                             color: Colors.black,
                             fontSize: 13,
@@ -299,6 +319,7 @@ class _LoginScreenState extends State<LoginScreen> {
         errorMessage = '';
         _email.clear();
         _password.clear();
+        _obscurePassword = true;
       });
     }
   }
@@ -323,7 +344,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _onLoginPressed() async {
     if (_isLoading) return;
     FocusScope.of(context).unfocus();
-    final email = _email.text.trim();
+    final email = _email.text.trim().toLowerCase();
     final password = _password.text;
 
     if (email.isEmpty || password.isEmpty) {
@@ -346,6 +367,9 @@ class _LoginScreenState extends State<LoginScreen> {
         final user = UserManager.uds.firstWhere((u) => u.id == email);
         if (await UserManager.activateSessionForUser(user)) {
           await _savedAutoLogin(autoLogin, email);
+          try {
+            await JobRecommendationService.pruneStaleRecommendedJobs(user);
+          } catch (_) {}
         } else {
           result = 'Failed to connect to server. Please try again.';
         }
@@ -366,7 +390,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (result.isEmpty) widget.login(email);
   }
 
-  // [수정] 매개변수 String email 추가 및 _email.text 대신 trim된 email 저장
+// [수정] 매개변수 String email 추가 및 _email.text 대신 trim된 email 저장
   Future<void> _savedAutoLogin(bool autoLogin, String email) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     if (autoLogin) {
@@ -378,7 +402,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // [수정] UserManager.load() 대신 UserManager.fetchUser(email) 호출 및 NetworkException 처리
+// [수정] UserManager.load() 대신 UserManager.fetchUser(email) 호출 및 NetworkException 처리
   Future<String> _loginCheck(String email, String password) async {
     if (email.isEmpty || password.isEmpty) {
       return 'Please enter your email and password.';
