@@ -53,8 +53,8 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
         final DateTime? picked = await showDatePicker(
             context: context,
             initialDate: _date,
-            firstDate: DateTime(2020, 1, 1),
-            lastDate: DateTime(2030, 12, 31),
+            firstDate: DateTime(2000, 1, 1),
+            lastDate: DateTime(2100, 12, 31),
         );
         if (picked == null) return;
         setState(() => _date = picked);
@@ -108,6 +108,7 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
                             TextField(
                                 controller: _titleController,
                                 autofocus: true,
+                                maxLength: 50,
                                 decoration: const InputDecoration(
                                     hintText: 'e.g. Samsung document deadline',
                                     filled: true,
@@ -123,6 +124,7 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
                             TextField(
                               controller: _companyController,
                               onChanged: _onCompanyChanged,
+                              maxLength: 30,
                               decoration: const InputDecoration(
                                 hintText: 'e.g. Samsung, Naver',
                                 filled: true,

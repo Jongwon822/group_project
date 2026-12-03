@@ -95,7 +95,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         );
         if (newItem == null) return;
         widget.ud.scheduleList.add(newItem);
-        final bool saved = await UserManager.save();
+        final bool saved = await UserManager.save(widget.ud);
         if (!mounted) return;
         if (!saved) {
           widget.ud.scheduleList.remove(newItem);
@@ -112,6 +112,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         final bool? ok = await showDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
+                scrollable: true,
                 title: const Text('Delete schedule'),
                 content: Text('Delete "${e.title}"?'),
                 actions: [
@@ -129,7 +130,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         if (ok != true) return;
         final int index = widget.ud.scheduleList.indexWhere((s) => s.id == e.id);
         widget.ud.scheduleList.removeWhere((s) => s.id == e.id);
-        final bool saved = await UserManager.save();
+        final bool saved = await UserManager.save(widget.ud);
         if (!mounted) return;
         if (!saved) {
           widget.ud.scheduleList.insert(index, e);
@@ -178,6 +179,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
             ),
             floatingActionButton: FloatingActionButton(
+                tooltip: 'Add schedule',
                 backgroundColor: Colors.black,
                 foregroundColor: Colors.white,
                 shape: const CircleBorder(),
@@ -201,7 +203,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 children: [
                     _buildHeader(),
                     _buildWeekdayRow(),
-                    _buildDateGrid(),
+                    MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.3,
+                        child: _buildDateGrid(),
+                    ),
                     _buildFooter(),
                 ],
             ),
@@ -370,7 +375,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         const SizedBox(width: 3),
                         Expanded(
                             child: Text(
-                                e.company,
+                                e.company.isEmpty ? e.title : e.company,
                                 maxLines: 1,
                                 overflow: TextOverflow.clip,
                                 style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: color),
@@ -516,8 +521,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                     Text(e.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                                    const SizedBox(height: 3),
-                                    Text(e.company, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                                    if (e.company.isNotEmpty) ...[
+                                        const SizedBox(height: 3),
+                                        Text(e.company, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                                    ],
                                 ],
                             ),
                         ),
