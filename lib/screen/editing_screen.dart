@@ -4,7 +4,8 @@ import 'package:group_project/data/open_router.dart';
 
 import 'package:group_project/data/resume_database.dart';
 import 'package:group_project/data/network.dart';
-
+//복사기능
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 /* 임시로 만든 open_router로 AI사용하게 만들어놨음
 디자인 및 세부사항은 수정해줄것 -> 해봄
 
@@ -548,13 +549,35 @@ class _EditingScreenState extends State<EditingScreen> {
       ),
       body: DefaultTabController(
         length: 2,
+        animationDuration: const Duration(milliseconds: 150),
         child: SafeArea(
           bottom: false,
           child: Column(
             children: [
-              const Material(
-                color: Colors.white,
-                child: TabBar(
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(
+                    bottom: BorderSide(color: Color(0xFFE5E7EE)),
+                  ),
+                ),
+                child: const TabBar(
+                  //이펙트없애기
+                  overlayColor: WidgetStatePropertyAll<Color?>(Colors.transparent),
+                  splashFactory: NoSplash.splashFactory,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  dividerColor: Colors.transparent,
+                  labelColor: Colors.white,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: BoxDecoration(
+                    color: Colors.black,
+                    borderRadius: BorderRadius.all(Radius.circular(24)),
+                  ),
                   tabs: [
                     Tab(text: '첨삭 리포트'),
                     Tab(text: '작성한 원문'),
@@ -613,30 +636,65 @@ class _EditingScreenState extends State<EditingScreen> {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: ElevatedButton(
-                onPressed: _saveResume,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF4F46E5),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: _copyReview,
+                  tooltip: '첨삭 리포트 복사',
+                  icon: const Icon(Icons.copy_outlined),
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xFFEEF2FF),
+                    foregroundColor: const Color(0xFF4F46E5),
+                    fixedSize: const Size(54, 54),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
-                child: const Text(
-                  '자소서 저장하기',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 54,
+                    child: ElevatedButton.icon(
+                      onPressed: _saveResume,
+                      icon: const Icon(Icons.bookmark, size: 18),
+                      label: const Text('자소서 저장하기'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4F46E5),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 54),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  //AI 첨삭 리포트 전체를 클립보드에 복사
+  Future<void> _copyReview() async {
+    final report = _textController2.text;
+    if (report.trim().isEmpty) return;
+
+    try {
+      await Clipboard.setData(ClipboardData(text: report));
+      _showSnackBar('첨삭 리포트를 복사했어요.');
+    } catch (_) {
+      _showSnackBar('첨삭 리포트를 복사하지 못했어요.');
+    }
   }
 
   //AI활용
