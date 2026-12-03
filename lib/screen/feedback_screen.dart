@@ -538,13 +538,22 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                 const SizedBox(height: 8),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    // 현재 질문 번호를 전체 질문 수로 나눈다.
-                    value: (index + 1) / questions.length,
-                    minHeight: 8,
-                    color: const Color(0xFF4F46E5),
-                    backgroundColor: const Color(0xFFEEF2FF),
-                    semanticsLabel: '$title 면접 질문 진행률',
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(
+                      begin: 0,
+                      end: (index + 1) / questions.length,
+                    ),
+                    duration: const Duration(milliseconds: 1000),
+                    curve: Curves.easeOutExpo,
+                    builder: (context, progress, child) {
+                      return LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 8,
+                        color: const Color(0xFF4F46E5),
+                        backgroundColor: const Color(0xFFEEF2FF),
+                        semanticsLabel: '$title 면접 질문 진행률',
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(height: 16),
