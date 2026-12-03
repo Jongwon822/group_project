@@ -51,10 +51,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
         _selectedDay = DateTime(now.year, now.month, now.day);
     }
 
-    // < > 버튼을 누르면 이전 달 또는 다음 달로 이동
+    // < > 버튼을 누르면 이전 달 또는 다음 달로 이동하고, 선택 날짜도 그 달로 옮기기 (이번 달이면 오늘, 아니면 1일)
     void _changeMonth(int offset) {
         setState(() {
             _focusedMonth = DateTime(_focusedMonth.year, _focusedMonth.month + offset, 1);
+            final DateTime now = DateTime.now();
+            final bool isThisMonth = _focusedMonth.year == now.year && _focusedMonth.month == now.month;
+            _selectedDay = isThisMonth ? DateTime(now.year, now.month, now.day) : _focusedMonth;
         });
     }
     // 기업 이름으로 저장된 색 찾기 (없으면 회색)
