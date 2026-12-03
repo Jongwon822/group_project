@@ -19,7 +19,9 @@ class AddScheduleScreen extends StatefulWidget {
     final DateTime initialDate;
     // 달력 화면의 UserData에 있는 것을 그대로 받음
     final Map<String, int> companyColors;
-    const AddScheduleScreen({super.key, required this.initialDate, required this.companyColors});
+    // 수정할 일정 (null이면 새 일정 추가)
+    final ScheduleItem? editingItem;
+    const AddScheduleScreen({super.key, required this.initialDate, required this.companyColors, this.editingItem});
 
     @override
     State<AddScheduleScreen> createState() => _AddScheduleScreenState();
@@ -38,6 +40,12 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
     void initState() {
         super.initState();
         _date = widget.initialDate;
+        final ScheduleItem? item = widget.editingItem;
+        if (item != null) {
+            _titleController.text = item.title;
+            _companyController.text = item.company;
+            _colorValue = widget.companyColors[item.company] ?? kColorPalette.first;
+        }
     }
 
     // 화면이 닫힐 때 입력칸 정리
@@ -82,7 +90,7 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
           widget.companyColors[company] = _colorValue;
         }
         final ScheduleItem item = ScheduleItem(
-          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          id: widget.editingItem?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
           title: _titleController.text.trim(),
           company: company,
           date: DateTime(_date.year, _date.month, _date.day),
@@ -99,7 +107,10 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
             backgroundColor: kPageBg,
             appBar: AppBar(
                 backgroundColor: kPageBg,
-                title: const Text('Add schedule', style: TextStyle(fontWeight: FontWeight.w700, color: kNavy)),
+                title: Text(
+                    widget.editingItem == null ? 'Add schedule' : 'Edit schedule',
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: kNavy),
+                ),
                 leading: IconButton(
                     icon: const Icon(Icons.arrow_back),
                     onPressed: () => Navigator.pop(context),

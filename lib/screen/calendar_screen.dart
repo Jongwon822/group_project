@@ -110,6 +110,34 @@ class _CalendarScreenState extends State<CalendarScreen> {
         setState(() {});
         _showSaveError();
     }
+    // 일정 카드를 누르면 수정 화면으로 이동하고, 저장해서 돌아오면 내 일정을 바꾸기
+    Future<void> _openEditScreen(ScheduleItem oldItem) async {
+        final ScheduleItem? newItem = await Navigator.push<ScheduleItem>(
+            context,
+            MaterialPageRoute(
+                builder: (_) => AddScheduleScreen(
+                    initialDate: oldItem.date,
+                    companyColors: widget.ud.companyColors,
+                    editingItem: oldItem,
+                ),
+            ),
+        );
+        if (newItem == null || !mounted) return;
+        final int index = widget.ud.scheduleList.indexWhere((s) => s.id == oldItem.id);
+        if (index == -1) return;
+        setState(() {
+            widget.ud.scheduleList[index] = newItem;
+            _selectedDay = newItem.date;
+            _focusedMonth = DateTime(newItem.date.year, newItem.date.month, 1);
+        });
+        final bool saved = await UserManager.save(widget.ud);
+        if (saved) return;
+        final int current = widget.ud.scheduleList.indexWhere((s) => s.id == oldItem.id);
+        if (current != -1) widget.ud.scheduleList[current] = oldItem;
+        if (!mounted) return;
+        setState(() {});
+        _showSaveError();
+    }
     // 일정 카드를 길게 누르면 확인 창을 띄우고, 삭제를 누르면 내 일정에서 지우기
     Future<void> _confirmDelete(ScheduleItem e) async {
         final bool? ok = await showDialog<bool>(
@@ -474,7 +502,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         return const Padding(
             padding: EdgeInsets.only(top: 4),
             child: Text(
-                'Long-press a schedule to delete it.',
+                'Tap to edit, long-press to delete.',
                 style: TextStyle(fontSize: 12, color: kSubText),
             ),
         );
@@ -501,6 +529,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     Widget _buildScheduleCard(ScheduleItem e) {
         final Color color = companyColor(e.company);
         return GestureDetector(
+            onTap: () => _openEditScreen(e),
             onLongPress: () => _confirmDelete(e),
             child: Container(
                 margin: const EdgeInsets.only(bottom: 10),
