@@ -85,13 +85,13 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
     @override
     Widget build(BuildContext context) {
         final bool canSave = _titleController.text.trim().isNotEmpty;
-        const List<String> weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+        const List<String> weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
         return Scaffold(
             backgroundColor: kPageBg,
             appBar: AppBar(
                 backgroundColor: kPageBg,
-                title: const Text('일정 추가', style: TextStyle(fontWeight: FontWeight.w700, color: kNavy)),
+                title: const Text('Add schedule', style: TextStyle(fontWeight: FontWeight.w700, color: kNavy)),
                 leading: IconButton(
                     icon: const Icon(Icons.arrow_back),
                     onPressed: () => Navigator.pop(context),
@@ -103,13 +103,13 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                            const Text('일정 제목', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                            const Text('Title', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 8),
                             TextField(
                                 controller: _titleController,
                                 autofocus: true,
                                 decoration: const InputDecoration(
-                                    hintText: '예) 삼성전자 서류 마감',
+                                    hintText: 'e.g. Samsung document deadline',
                                     filled: true,
                                     fillColor: Colors.white,
                                     border: OutlineInputBorder(),
@@ -118,24 +118,24 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
                             ),
                             const SizedBox(height: 24),
 
-                            const Text('기업 그룹', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                            const Text('Company', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 8),
                             TextField(
                               controller: _companyController,
                               onChanged: _onCompanyChanged,
                               decoration: const InputDecoration(
-                                labelText: 'Company',
                                 hintText: 'e.g. Samsung, Naver',
+                                filled: true,
+                                fillColor: Colors.white,
                                 border: OutlineInputBorder(),
                               ),
                             ),
                             const SizedBox(height: 16),
-                            const Text('Color'),
+                            const Text('Color', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 8),
                             _buildColorPicker(),
                             const SizedBox(height: 24),
-
-                            const Text('날짜', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                            const Text('Date', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 8),
                             InkWell(
                                 onTap: _pickDate,
@@ -153,7 +153,7 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
                                             const Icon(Icons.calendar_month, color: kNavy),
                                             const SizedBox(width: 10),
                                             Text(
-                                                '${_date.year}년 ${_date.month}월 ${_date.day}일 (${weekdays[_date.weekday - 1]})',
+                                                '${weekdays[_date.weekday - 1]}, ${kMonthNames[_date.month - 1]} ${_date.day}, ${_date.year}',
                                                 style: const TextStyle(fontSize: 15),
                                             ),
                                         ],
@@ -168,7 +168,7 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
                                 child: FilledButton(
                                     style: FilledButton.styleFrom(backgroundColor: kNavy),
                                     onPressed: canSave ? _save : null,
-                                    child: const Text('저장', style: TextStyle(fontSize: 16)),
+                                    child: const Text('Save', style: TextStyle(fontSize: 16)),
                                 ),
                             ),
                         ],

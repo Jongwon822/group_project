@@ -18,6 +18,11 @@ const Color kSelectedBg = Color(0xFFEAF0FF);
 const Color kDdayRed = Color(0xFFE5533D);
 
 const Color kNoCompanyColor = Color(0xFF6B7280); // 기업이 없거나 색이 정해지지 않은 일정 색
+// 영어 달 이름 (1월 = January)
+const List<String> kMonthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+];
 // 두 날짜가 같은 날인지 비교 (시간은 무시하고 연/월/일만)
 bool isSameDate(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
@@ -107,16 +112,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
         final bool? ok = await showDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
-                title: const Text('일정 삭제'),
-                content: Text('"${e.title}" 일정을 삭제할까요?'),
+                title: const Text('Delete schedule'),
+                content: Text('Delete "${e.title}"?'),
                 actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('취소'),
+                        child: const Text('Cancel'),
                     ),
                     TextButton(
                         onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('삭제', style: TextStyle(color: Colors.red)),
+                        child: const Text('Delete', style: TextStyle(color: Colors.red)),
                     ),
                 ],
             ),
@@ -226,9 +231,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         ),
                         Expanded(
                             child: Text(
-                                '${_focusedMonth.year}년 ${_focusedMonth.month}월',
+                                '${kMonthNames[_focusedMonth.month - 1]} ${_focusedMonth.year}',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w600, color: kNavy),
+                                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: kNavy),
                             ),
                         ),
                         IconButton(
@@ -242,7 +247,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
 }
     Widget _buildWeekdayRow() {
-        const List<String> labels = ['일', '월', '화', '수', '목', '금', '토'];
+        const List<String> labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         return Container(
             height: 44,
             color: kNavy,
@@ -401,12 +406,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     children: [
                         const Expanded(
                             child: Text(
-                                '주요 그룹 채용 일정을 한눈에 확인하세요.',
+                                'Track your application schedules at a glance.',
                                 style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
                             ),
                         ),
                         Text(
-                            '${_focusedMonth.year}. ${_focusedMonth.month.toString().padLeft(2, '0')} 기준',
+                            '${_focusedMonth.year}.${_focusedMonth.month.toString().padLeft(2, '0')}',
                             style: const TextStyle(fontSize: 11, color: Color(0xFFA0A6B0)),
                         ),
                     ],
@@ -450,10 +455,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
     // 선택한 날짜 제목 그리기
     Widget _buildSelectedDayTitle(int count) {
-        const List<String> weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+        const List<String> weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         final DateTime d = _selectedDay;
         return Text(
-            '${d.month}월 ${d.day}일 (${weekdays[d.weekday - 1]})  ·  일정 $count개',
+            '${weekdays[d.weekday - 1]}, ${kMonthNames[d.month - 1]} ${d.day}  ·  $count ${count == 1 ? 'schedule' : 'schedules'}',
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kNavy),
         );
     }
@@ -478,7 +483,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 border: Border.all(color: kGridLine),
             ),
             child: const Text(
-                '일정이 없어요.',
+                'No schedules on this day.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.grey),
             ),
