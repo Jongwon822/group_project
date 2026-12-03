@@ -122,6 +122,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                     context,
                     MaterialPageRoute<void>(
                       builder: (_) => _InterviewHistoryScreen(
+                        interviewCount: interviewCount,
                         userId: widget.ud.id,
                         resumeId: resumeId,
                         title: title,
@@ -152,12 +153,14 @@ class _InterviewHistoryScreen extends StatefulWidget {
   final String resumeId;
   final String title;
   final String? job;
+  final int interviewCount;
 
   const _InterviewHistoryScreen({
     required this.userId,
     required this.resumeId,
     required this.title,
     required this.job,
+    required this.interviewCount,
   });
 
   @override
@@ -166,6 +169,7 @@ class _InterviewHistoryScreen extends StatefulWidget {
 
 class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   late Future<List<Map<String, Object?>>> _history;
+  late int _interviewCount;
 
   //AI 질문을 만드는 동안 새 면접 연습 버튼 잠금
   bool _isGeneratingQuestions = false;
@@ -173,6 +177,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   @override
   void initState() {
     super.initState();
+    _interviewCount = widget.interviewCount;
     _loadHistory();
   }
 
@@ -253,7 +258,12 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
       );
 
       //연습을 저장하고 돌아온 경우에만 지난 연습 목록을 갱신.
-      if (saved == true && mounted) setState(_loadHistory);
+      if (saved == true && mounted) {
+        setState(() {
+          _interviewCount++;
+          _loadHistory();
+        });
+      }
     } catch (e) {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       //네트워크 오류
@@ -279,11 +289,8 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,
         title: const Text(
-          "면접 연습 기록",
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
+          '저장된 면접 기록',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
       ),
@@ -297,8 +304,27 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
             //상단에 현재 선택한 자소서 타일
               _tile(
                 ListTile(
-                  title: Text(title),
-                  subtitle: job == null || job.isEmpty ? null : Text(job),
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEEF2FF),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.description_outlined,
+                      color: Color(0xFF4F46E5),
+                    ),
+                  ),
+                  title: Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Text(
+                    job == null || job.isEmpty
+                        ? '면접 기록 $_interviewCount회'
+                        : '$job · 면접 기록 $_interviewCount회',
+                    style: const TextStyle(color: Color(0xFF646B78)),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -333,9 +359,21 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: Text(
-                  _isGeneratingQuestions ? '질문 만드는 중…' : '새 면접 연습',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!_isGeneratingQuestions) ...[
+                      const Icon(Icons.auto_awesome, size: 20),
+                      const SizedBox(width: 8),
+                    ],
+                    Text(
+                      _isGeneratingQuestions ? '질문 만드는 중…' : '새 면접 연습',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -390,8 +428,22 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
             for (final records in sessions.values)
               _tile(
                 ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEEF2FF),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.calendar_today_outlined,
+                      color: Color(0xFF4F46E5),
+                      size: 22,
+                    ),
+                  ),
                   title: Text(
                     _interviewDate(context, records.first['created_at'] as int),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   children: [
                     for (final row in records)
