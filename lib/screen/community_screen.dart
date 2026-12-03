@@ -676,6 +676,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
                 controller: _commentController,
                 minLines: 1,
                 maxLines: 4,
+                maxLength: 500,
                 decoration: const InputDecoration(
                   hintText: '댓글을 입력하세요',
                   border: InputBorder.none,
@@ -835,6 +836,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
                 controller: _contentController,
                 minLines: 8,
                 maxLines: 15,
+                maxLength: 3000,
                 decoration: const InputDecoration(
                   hintText:
                       '면접 후기, 질문 등을 자유롭게 남겨 주세요.\n실명, 연락처 같은 개인정보는 적지 마세요.',
