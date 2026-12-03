@@ -162,6 +162,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                             _buildLegend(),
                             const SizedBox(height: 22),
                             _buildSelectedDayTitle(selectedEvents.length),
+                            if (selectedEvents.isNotEmpty) _buildDeleteHint(),
                             const SizedBox(height: 10),
                             if (selectedEvents.isEmpty)
                                 _buildEmptyBox()
@@ -456,7 +457,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kNavy),
         );
     }
-
+    // 일정을 길게 누르면 삭제된다는 안내 문구
+    Widget _buildDeleteHint() {
+        return const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+                'Long-press a schedule to delete it.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+            ),
+        );
+    }
     // 선택한 날짜에 일정이 없을 때 안내 상자 그리기
     Widget _buildEmptyBox() {
         return Container(
