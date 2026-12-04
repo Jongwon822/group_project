@@ -4,6 +4,8 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/job_recommendation.dart';
 import 'package:group_project/data/network.dart';
 import 'package:group_project/utils/block_overlay.dart';
+import 'package:group_project/data/schedule.dart';
+import 'package:group_project/screen/add_schedule_screen.dart' show kColorPalette;
 
 // AI 사용 UI 디자인
 const Color _kIndigo = Color(0xFF4F46E5);
@@ -45,8 +47,8 @@ class _JobListScreenState extends State<JobListScreen> {
 
   List<Announcement> _allJobs = [];
   bool _isLoading = false;
-  bool _isRefreshingDb = false;
   String? _errorMessage;
+  bool _isMutatingJobs = false;
 
   _JobTab _selectedTab = _JobTab.all;
   _JobSort _sort = _JobSort.recommended;
@@ -68,6 +70,9 @@ class _JobListScreenState extends State<JobListScreen> {
   bool _isSavingBookmark = false;
   bool _hasPendingBookmarkSave = false;
   bool _shouldNotifySaveError = false;
+
+  // 변경 작업 총괄
+  bool get _isMutating => _isMutatingJobs || _isSavingBookmark;
 
   Set<String> get _recommendedIds => widget.ud.ancList.map((e) => e.id).toSet();
 
@@ -104,12 +109,25 @@ class _JobListScreenState extends State<JobListScreen> {
 
     try {
       final jobs = await JobRecommendationService.fetchAllJobsFromDb();
+
+      if (mounted) {
+        setState(() => _isMutatingJobs = true);
+      } else {
+        _isMutatingJobs = true;
+      }
       try {
         await JobRecommendationService.pruneStaleRecommendedJobs(
           widget.ud,
           cachedAllJobs: jobs,
         );
-      } catch (_) {}
+      } catch (_) {
+      } finally {
+        if (mounted) {
+          setState(() => _isMutatingJobs = false);
+        } else {
+          _isMutatingJobs = false;
+        }
+      }
 
       if (!mounted) return;
       setState(() {
@@ -138,74 +156,6 @@ class _JobListScreenState extends State<JobListScreen> {
       if (showSnackBarOnError) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text(msg)));
-      }
-    }
-  }
-
-  Future<void> _refreshJobsInDb() async {
-    if (_isRefreshingDb) return;
-    setState(() => _isRefreshingDb = true);
-
-    touchBlock(context, true);
-
-    try {
-      final totalCount = await JobRecommendationService.refreshAllJobsInDb();
-      final freshJobs = await JobRecommendationService.fetchAllJobsFromDb();
-
-      int? recommendedCount;
-      String? recommendError;
-
-      try {
-        recommendedCount = await JobRecommendationService.syncRecommendedJobs(
-          widget.ud,
-          saveToDb: true,
-          cachedAllJobs: freshJobs,
-        );
-      } on NetworkException catch (e) {
-        recommendError = e.message;
-      } catch (_) {
-        recommendError =
-            'Job postings updated ($totalCount total), but failed to update recommendations.';
-      }
-
-      if (recommendedCount == null) {
-        try {
-          await JobRecommendationService.pruneStaleRecommendedJobs(
-            widget.ud,
-            cachedAllJobs: freshJobs,
-          );
-        } catch (_) {}
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _allJobs = freshJobs;
-        _errorMessage = null;
-        _isLoading = false;
-      });
-      _cleanupGhostBookmarks();
-
-      final snackText = recommendedCount != null
-          ? 'Job postings updated. ($totalCount total, $recommendedCount recommended)'
-          : (recommendError ??
-              'Job postings updated ($totalCount total), but failed to update recommendations.');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(snackText)),
-      );
-    } on NetworkException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('An error occurred while updating job postings.')),
-      );
-    } finally {
-      clearTouchBlock(context);
-      if (mounted) {
-        setState(() => _isRefreshingDb = false);
       }
     }
   }
@@ -453,7 +403,12 @@ class _JobListScreenState extends State<JobListScreen> {
       return;
     }
 
-    _isSavingBookmark = true;
+    if (mounted) {
+      setState(() => _isSavingBookmark = true);
+    } else {
+      _isSavingBookmark = true;
+    }
+
     try {
       do {
         _hasPendingBookmarkSave = false;
@@ -484,8 +439,12 @@ class _JobListScreenState extends State<JobListScreen> {
         }
       } while (_hasPendingBookmarkSave);
     } finally {
-      _isSavingBookmark = false;
       _shouldNotifySaveError = false;
+      if (mounted) {
+        setState(() => _isSavingBookmark = false);
+      } else {
+        _isSavingBookmark = false;
+      }
     }
   }
 
@@ -552,7 +511,7 @@ class _JobListScreenState extends State<JobListScreen> {
     final jobs = _filteredJobs;
 
     return PopScope(
-      canPop: !_isRefreshingDb,
+      canPop: !_isMutating,
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
@@ -569,29 +528,8 @@ class _JobListScreenState extends State<JobListScreen> {
           scrolledUnderElevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.black),
-            onPressed: () => Navigator.pop(context),
+            onPressed: _isMutating ? null : () => Navigator.pop(context),
           ),
-          actions: [
-            IconButton(
-              tooltip: 'Refresh jobs',
-              onPressed: _isRefreshingDb ? null : _refreshJobsInDb,
-              icon: _isRefreshingDb
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.black,
-                      ),
-                    )
-                  : const Icon(
-                      Icons.refresh_rounded,
-                      color: Colors.black,
-                      size: 22,
-                    ),
-            ),
-            const SizedBox(width: 4),
-          ],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(1),
             child: Divider(
@@ -864,6 +802,7 @@ class _JobListScreenState extends State<JobListScreen> {
             context,
             MaterialPageRoute(
               builder: (_) => JobDetailPage(
+                ud: widget.ud,
                 anc: anc,
                 isRecommended: isRecommended,
                 initialIsBookmarked: isBookmarked,
@@ -988,7 +927,24 @@ class _JobListScreenState extends State<JobListScreen> {
 
 // 공고 카드 선택 시 이동하는 공고 상세 페이지 (CertificationDetailPage UI 패턴 동일 적용)
 // AI를 통한 UI 코드 생성
+// 공고 상세페이지 달력 추가 바텀시트용 선택 항목 모델
+class _JobCalendarOption {
+  final String title;
+  final String subtitle;
+  final String badge;
+  final DateTime date;
+
+  const _JobCalendarOption({
+    required this.title,
+    required this.subtitle,
+    required this.badge,
+    required this.date,
+  });
+}
+
+// 공고 카드 선택 시 이동하는 공고 상세 페이지 (CertificationDetailPage UI 패턴 동일 적용)
 class JobDetailPage extends StatefulWidget {
+  final UserData ud;
   final Announcement anc;
   final bool isRecommended;
   final bool initialIsBookmarked;
@@ -996,6 +952,7 @@ class JobDetailPage extends StatefulWidget {
 
   const JobDetailPage({
     super.key,
+    required this.ud,
     required this.anc,
     this.isRecommended = false,
     this.initialIsBookmarked = false,
@@ -1009,6 +966,10 @@ class JobDetailPage extends StatefulWidget {
 class _JobDetailPageState extends State<JobDetailPage> {
   late bool _isBookmarked;
   bool _isTogglingBookmark = false;
+  bool _isAddingToCalendar = false;
+  bool _isOpeningCalendarSheet = false;
+
+  bool get _isBusy => _isAddingToCalendar || _isTogglingBookmark;
 
   @override
   void initState() {
@@ -1016,22 +977,350 @@ class _JobDetailPageState extends State<JobDetailPage> {
     _isBookmarked = widget.initialIsBookmarked;
   }
 
-  int _daysRemaining(DateTime endPeriod) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final end = DateTime(endPeriod.year, endPeriod.month, endPeriod.day);
-    return end.difference(today).inDays;
+  @override
+  void dispose() {
+    clearTouchBlock(context);
+    super.dispose();
   }
 
-  String _formatDDay(DateTime endPeriod) {
-    final diff = _daysRemaining(endPeriod);
+  bool _isSameDate(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  int _daysRemaining(DateTime targetDate) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(targetDate.year, targetDate.month, targetDate.day);
+    return target.difference(today).inDays;
+  }
+
+  String _formatDDay(DateTime targetDate) {
+    final diff = _daysRemaining(targetDate);
     if (diff > 0) return 'D-$diff';
     if (diff == 0) return 'D-Day';
     return 'Closed';
   }
 
+  // 공고 일정(지원 시작일 / 마감일)에서 달력 추가 옵션 생성
+  List<_JobCalendarOption> _buildCalendarOptions(Announcement anc) {
+    final options = <_JobCalendarOption>[
+      _JobCalendarOption(
+        title: '${anc.title} (Apply Start)',
+        subtitle: 'Application Start',
+        badge: 'Apply Start',
+        date: anc.startPeriod,
+      ),
+    ];
+
+    if (!_isSameDate(anc.startPeriod, anc.endPeriod)) {
+      options.add(
+        _JobCalendarOption(
+          title: '${anc.title} (Deadline)',
+          subtitle: 'Application Deadline',
+          badge: 'Deadline',
+          date: anc.endPeriod,
+        ),
+      );
+    }
+
+    options.sort((a, b) => a.date.compareTo(b.date));
+    return options;
+  }
+
+  // 기존 달력 기업 색상 맵에서 대소문자 무시 일치 키 조회
+  String _resolveCompanyKey(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) return '';
+    final lower = trimmed.toLowerCase();
+    for (final existing in widget.ud.companyColors.keys) {
+      if (existing.toLowerCase() == lower) return existing;
+    }
+    return trimmed;
+  }
+
+  // 동일 일정이 달력에 이미 등록되어 있는지 확인
+  bool _isOptionAlreadyAdded(_JobCalendarOption opt, String companyKey) {
+    return widget.ud.scheduleList.any(
+          (item) =>
+      item.title == opt.title &&
+          item.company == companyKey &&
+          _isSameDate(item.date, opt.date),
+    );
+  }
+
+  // 달력에 추가할 공고 일정 선택 바텀시트 열기
+  Future<void> _openAddToCalendarSheet() async {
+    if (_isBusy || _isOpeningCalendarSheet) return;
+    _isOpeningCalendarSheet = true;
+
+    try {
+      final anc = widget.anc;
+      final options = _buildCalendarOptions(anc);
+      if (options.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No specific dates available to add to Calendar.'),
+          ),
+        );
+        return;
+      }
+
+      final companyKey = _resolveCompanyKey(
+        anc.company.isNotEmpty ? anc.company : anc.title,
+      );
+      final dateFmt = DateFormat('yyyy.MM.dd (E)');
+
+      final selected = await showModalBottomSheet<_JobCalendarOption>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (sheetContext) {
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(sheetContext).size.height * 0.55,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Add Job Schedule to Calendar',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: _kTextPrimary,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(sheetContext),
+                          icon: const Icon(Icons.close, color: _kTextSecondary),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Select a date below to add it directly to your calendar.',
+                      style: TextStyle(fontSize: 13, color: _kTextSecondary),
+                    ),
+                    const SizedBox(height: 14),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: options.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final opt = options[index];
+                          final alreadyAdded =
+                          _isOptionAlreadyAdded(opt, companyKey);
+                          final dDay = _formatDDay(opt.date);
+                          final daysLeft = _daysRemaining(opt.date);
+                          final isUrgent = daysLeft >= 0 && daysLeft <= 7;
+
+                          return Material(
+                            color: alreadyAdded ? _kSurfaceGray : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => Navigator.pop(sheetContext, opt),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: alreadyAdded
+                                        ? _kBorderGray
+                                        : const Color(0xFFD1D5DB),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              _pillBadge(
+                                                opt.badge,
+                                                _kSoftLavender,
+                                                _kIndigo,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              _pillBadge(
+                                                dDay,
+                                                isUrgent
+                                                    ? _kUrgentRedBg
+                                                    : _kTrackGray,
+                                                isUrgent
+                                                    ? _kUrgentRed
+                                                    : const Color(0xFF4B5563),
+                                              ),
+                                              if (alreadyAdded) ...[
+                                                const SizedBox(width: 6),
+                                                _pillBadge(
+                                                  'Added',
+                                                  const Color(0xFFECFDF5),
+                                                  const Color(0xFF059669),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            opt.subtitle,
+                                            style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                              color: _kTextPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            dateFmt.format(opt.date),
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              color: _kTextSecondary,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      alreadyAdded
+                                          ? Icons.check_circle_rounded
+                                          : Icons.add_circle_outline_rounded,
+                                      color: alreadyAdded
+                                          ? const Color(0xFF059669)
+                                          : _kIndigo,
+                                      size: 22,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+
+      if (selected == null || !mounted) return;
+      if (_isOptionAlreadyAdded(selected, companyKey)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This schedule is already in your calendar.'),
+          ),
+        );
+        return;
+      }
+
+      await _addScheduleToCalendar(selected, companyKey);
+    } finally {
+      _isOpeningCalendarSheet = false;
+    }
+  }
+
+  // 선택한 일정을 달력에 저장 + 화면잠금 + 장애 발생 시 원복
+  Future<void> _addScheduleToCalendar(
+      _JobCalendarOption opt,
+      String companyKey,
+      ) async {
+    if (_isAddingToCalendar) return;
+
+    setState(() => _isAddingToCalendar = true);
+    touchBlock(context, true);
+
+    final prevSchedules = List<ScheduleItem>.from(widget.ud.scheduleList);
+    final prevCompanyColors = Map<String, int>.from(widget.ud.companyColors);
+
+    try {
+      if (!await Network.isOnline()) {
+        throw Network.offline;
+      }
+
+      if (companyKey.isNotEmpty &&
+          !widget.ud.companyColors.containsKey(companyKey)) {
+        widget.ud.companyColors[companyKey] =
+        kColorPalette[widget.ud.companyColors.length % kColorPalette.length];
+      }
+
+      final newItem = ScheduleItem(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        title: opt.title,
+        company: companyKey,
+        date: DateTime(opt.date.year, opt.date.month, opt.date.day),
+      );
+      widget.ud.scheduleList.add(newItem);
+
+      final saved = await UserManager.save(widget.ud);
+      if (!saved) {
+        throw Network.noResponse;
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Added to Calendar: ${opt.subtitle} (${DateFormat('yyyy.MM.dd').format(opt.date)})',
+          ),
+        ),
+      );
+    } on NetworkException catch (e) {
+      widget.ud.scheduleList
+        ..clear()
+        ..addAll(prevSchedules);
+      widget.ud.companyColors
+        ..clear()
+        ..addAll(prevCompanyColors);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      widget.ud.scheduleList
+        ..clear()
+        ..addAll(prevSchedules);
+      widget.ud.companyColors
+        ..clear()
+        ..addAll(prevCompanyColors);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to add schedule to Calendar. Please try again.'),
+        ),
+      );
+    } finally {
+      clearTouchBlock(context);
+      if (mounted) {
+        setState(() => _isAddingToCalendar = false);
+      }
+    }
+  }
+
   Future<void> _handleBookmarkTap() async {
-    if (_isTogglingBookmark || widget.onToggleBookmark == null) return;
+    if (_isBusy || widget.onToggleBookmark == null) return;
 
     setState(() {
       _isTogglingBookmark = true;
@@ -1225,333 +1514,384 @@ class _JobDetailPageState extends State<JobDetailPage> {
         anc.contactInfo.isNotEmpty ||
         anc.applyUrl.isNotEmpty;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: const Text(
-          'Job Details',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-            color: Colors.black,
-          ),
-        ),
-        centerTitle: true,
+    return PopScope(
+      canPop: !_isBusy,
+      child: Scaffold(
         backgroundColor: Colors.white,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
-          if (widget.onToggleBookmark != null)
-            IconButton(
-              tooltip: _isBookmarked ? 'Remove bookmark' : 'Save job posting',
-              onPressed: _isTogglingBookmark ? null : _handleBookmarkTap,
-              icon: Icon(
-                _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-                color: _isBookmarked ? _kIndigo : Colors.black,
-                size: 22,
-              ),
-            ),
-          const SizedBox(width: 4),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-        children: [
-          // 상단 요약 카드
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _kBorderGray),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    if (widget.isRecommended)
-                      _pillBadge('Recommended', _kSoftLavender, _kIndigo),
-                    _pillBadge(dDayText, dDayBg, dDayFg),
-                    if (anc.employmentType.isNotEmpty &&
-                        anc.employmentType != 'Not specified')
-                      _pillBadge(
-                        anc.employmentType,
-                        _kTrackGray,
-                        const Color(0xFF4B5563),
-                      ),
-                    if (anc.jobCategory.isNotEmpty)
-                      _pillBadge(
-                        anc.jobCategory,
-                        _kTrackGray,
-                        const Color(0xFF4B5563),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  anc.title,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: _kTextPrimary,
-                    height: 1.3,
-                  ),
-                ),
-                if (anc.company.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    anc.company,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: _kTextSecondary,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 6),
-                Text(
-                  '${dateFmt.format(anc.startPeriod)} ~ ${dateFmt.format(anc.endPeriod)}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: _kTextMuted,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                if (anc.description.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    anc.description,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF374151),
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-              ],
+        appBar: AppBar(
+          title: const Text(
+            'Job Details',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              color: Colors.black,
             ),
           ),
-          const SizedBox(height: 14),
-
-          // 기본 정보 섹션
-          _sectionCard(Icons.info_outline_rounded, 'Overview', [
-            _infoRow(
-              'Company',
-              anc.company.isNotEmpty ? anc.company : '-',
-            ),
-            _infoRow(
-              'Job Category',
-              anc.jobCategory.isNotEmpty ? anc.jobCategory : anc.target,
-              showTopBorder: true,
-            ),
-            _infoRow(
-              'Experience',
-              anc.career.isNotEmpty ? anc.career : anc.target,
-              showTopBorder: true,
-            ),
-            _infoRow('Education', anc.education, showTopBorder: true),
-            _infoRow('Employment', anc.employmentType, showTopBorder: true),
-            _infoRow('Salary', anc.salary, showTopBorder: true),
-            _infoRow('Location', anc.workLocation, showTopBorder: true),
-            if (anc.workHours.isNotEmpty)
-              _infoRow('Work Hours', anc.workHours, showTopBorder: true),
-            if (anc.recruitmentCount.isNotEmpty)
-              _infoRow('Headcount', anc.recruitmentCount, showTopBorder: true),
-            _infoRow(
-              'Period',
-              '${dateFmt.format(anc.startPeriod)} ~ ${dateFmt.format(anc.endPeriod)}',
-              showTopBorder: true,
-            ),
-          ]),
-
-          // 직무 상세 / 자격요건 / 우대사항 / 기술스택 섹션
-          if (hasRoleDetails) ...[
-            const SizedBox(height: 14),
-            _sectionCard(Icons.description_outlined, 'Role & Qualifications', [
-              if (anc.responsibilities.isNotEmpty)
-                _bulletSubSection('Responsibilities', anc.responsibilities),
-              if (anc.requirements.isNotEmpty)
-                _bulletSubSection(
-                  'Requirements',
-                  anc.requirements,
-                  showTopBorder: anc.responsibilities.isNotEmpty,
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            onPressed: _isBusy ? null : () => Navigator.pop(context),
+          ),
+          actions: [
+            if (widget.onToggleBookmark != null)
+              IconButton(
+                tooltip:
+                _isBookmarked ? 'Remove bookmark' : 'Save job posting',
+                onPressed: _isBusy ? null : _handleBookmarkTap,
+                icon: Icon(
+                  _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                  color: _isBookmarked ? _kIndigo : Colors.black,
+                  size: 22,
                 ),
-              if (anc.preferredQualifications.isNotEmpty)
-                _bulletSubSection(
-                  'Preferred Qualifications',
-                  anc.preferredQualifications,
-                  showTopBorder: anc.responsibilities.isNotEmpty ||
-                      anc.requirements.isNotEmpty,
-                ),
-              if (anc.techStack.isNotEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: (anc.responsibilities.isNotEmpty ||
-                      anc.requirements.isNotEmpty ||
-                      anc.preferredQualifications.isNotEmpty)
-                      ? const BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: Color(0xFFF0F0F0)),
-                    ),
-                  )
-                      : null,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            const SizedBox(width: 4),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child:
+            Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
+          ),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          children: [
+            // 상단 요약 카드
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _kBorderGray),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      const Text(
-                        'Skills & Tech Stack',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: _kTextPrimary,
+                      if (widget.isRecommended)
+                        _pillBadge('Recommended', _kSoftLavender, _kIndigo),
+                      _pillBadge(dDayText, dDayBg, dDayFg),
+                      if (anc.employmentType.isNotEmpty &&
+                          anc.employmentType != 'Not specified')
+                        _pillBadge(
+                          anc.employmentType,
+                          _kTrackGray,
+                          const Color(0xFF4B5563),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: anc.techStack
-                            .map((tag) =>
-                            _pillBadge(tag, _kSoftLavender, _kIndigo))
-                            .toList(),
-                      ),
+                      if (anc.jobCategory.isNotEmpty)
+                        _pillBadge(
+                          anc.jobCategory,
+                          _kTrackGray,
+                          const Color(0xFF4B5563),
+                        ),
                     ],
                   ),
-                ),
-            ]),
-          ],
-
-          // 채용 절차 & 복리후생 섹션
-          if (hasProcessOrBenefits) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    anc.title,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: _kTextPrimary,
+                      height: 1.3,
+                    ),
+                  ),
+                  if (anc.company.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      anc.company,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: _kTextSecondary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    '${dateFmt.format(anc.startPeriod)} ~ ${dateFmt.format(anc.endPeriod)}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: _kTextMuted,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  if (anc.description.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      anc.description,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Color(0xFF374151),
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
             const SizedBox(height: 14),
-            _sectionCard(
-              Icons.fact_check_outlined,
-              'Hiring Process & Benefits',
-              [
-                if (anc.hiringProcess.isNotEmpty)
+
+            // 기본 정보 섹션
+            _sectionCard(Icons.info_outline_rounded, 'Overview', [
+              _infoRow(
+                'Company',
+                anc.company.isNotEmpty ? anc.company : '-',
+              ),
+              _infoRow(
+                'Job Category',
+                anc.jobCategory.isNotEmpty ? anc.jobCategory : anc.target,
+                showTopBorder: true,
+              ),
+              _infoRow(
+                'Experience',
+                anc.career.isNotEmpty ? anc.career : anc.target,
+                showTopBorder: true,
+              ),
+              _infoRow('Education', anc.education, showTopBorder: true),
+              _infoRow('Employment', anc.employmentType, showTopBorder: true),
+              _infoRow('Salary', anc.salary, showTopBorder: true),
+              _infoRow('Location', anc.workLocation, showTopBorder: true),
+              if (anc.workHours.isNotEmpty)
+                _infoRow('Work Hours', anc.workHours, showTopBorder: true),
+              if (anc.recruitmentCount.isNotEmpty)
+                _infoRow('Headcount', anc.recruitmentCount,
+                    showTopBorder: true),
+              _infoRow(
+                'Period',
+                '${dateFmt.format(anc.startPeriod)} ~ ${dateFmt.format(anc.endPeriod)}',
+                showTopBorder: true,
+              ),
+            ]),
+
+            // 직무 상세 / 자격요건 / 우대사항 / 기술스택 섹션
+            if (hasRoleDetails) ...[
+              const SizedBox(height: 14),
+              _sectionCard(
+                  Icons.description_outlined, 'Role & Qualifications', [
+                if (anc.responsibilities.isNotEmpty)
+                  _bulletSubSection('Responsibilities', anc.responsibilities),
+                if (anc.requirements.isNotEmpty)
+                  _bulletSubSection(
+                    'Requirements',
+                    anc.requirements,
+                    showTopBorder: anc.responsibilities.isNotEmpty,
+                  ),
+                if (anc.preferredQualifications.isNotEmpty)
+                  _bulletSubSection(
+                    'Preferred Qualifications',
+                    anc.preferredQualifications,
+                    showTopBorder: anc.responsibilities.isNotEmpty ||
+                        anc.requirements.isNotEmpty,
+                  ),
+                if (anc.techStack.isNotEmpty)
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: (anc.responsibilities.isNotEmpty ||
+                        anc.requirements.isNotEmpty ||
+                        anc.preferredQualifications.isNotEmpty)
+                        ? const BoxDecoration(
+                      border: Border(
+                        top: BorderSide(color: Color(0xFFF0F0F0)),
+                      ),
+                    )
+                        : null,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Hiring Process',
+                          'Skills & Tech Stack',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
                             color: _kTextPrimary,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         Wrap(
                           spacing: 6,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            for (int i = 0; i < anc.hiringProcess.length; i++) ...[
-                              _pillBadge(
-                                '${i + 1}. ${anc.hiringProcess[i]}',
-                                _kTrackGray,
-                                _kTextPrimary,
-                              ),
-                              if (i < anc.hiringProcess.length - 1)
-                                const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 14,
-                                  color: _kTextMuted,
-                                ),
-                            ],
-                          ],
+                          runSpacing: 6,
+                          children: anc.techStack
+                              .map((tag) =>
+                              _pillBadge(tag, _kSoftLavender, _kIndigo))
+                              .toList(),
                         ),
                       ],
                     ),
                   ),
-                if (anc.benefits.isNotEmpty)
-                  _bulletSubSection(
-                    'Benefits & Perks',
-                    anc.benefits,
-                    showTopBorder: anc.hiringProcess.isNotEmpty,
+              ]),
+            ],
+
+            // 채용 절차 & 복리후생 섹션
+            if (hasProcessOrBenefits) ...[
+              const SizedBox(height: 14),
+              _sectionCard(
+                Icons.fact_check_outlined,
+                'Hiring Process & Benefits',
+                [
+                  if (anc.hiringProcess.isNotEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Hiring Process',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: _kTextPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (int i = 0;
+                              i < anc.hiringProcess.length;
+                              i++) ...[
+                                _pillBadge(
+                                  '${i + 1}. ${anc.hiringProcess[i]}',
+                                  _kTrackGray,
+                                  _kTextPrimary,
+                                ),
+                                if (i < anc.hiringProcess.length - 1)
+                                  const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 14,
+                                    color: _kTextMuted,
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (anc.benefits.isNotEmpty)
+                    _bulletSubSection(
+                      'Benefits & Perks',
+                      anc.benefits,
+                      showTopBorder: anc.hiringProcess.isNotEmpty,
+                    ),
+                ],
+              ),
+            ],
+
+            // 지원 안내 & 기업 정보 섹션
+            if (hasApplicationInfo) ...[
+              const SizedBox(height: 14),
+              _sectionCard(Icons.business_outlined, 'Application & Company', [
+                if (anc.companyOverview.isNotEmpty)
+                  _infoRow('Company Info', anc.companyOverview),
+                if (anc.applyMethod.isNotEmpty)
+                  _infoRow(
+                    'How to Apply',
+                    anc.applyMethod,
+                    showTopBorder: anc.companyOverview.isNotEmpty,
                   ),
-              ],
-            ),
-          ],
+                if (anc.contactInfo.isNotEmpty)
+                  _infoRow(
+                    'Contact',
+                    anc.contactInfo,
+                    showTopBorder: anc.companyOverview.isNotEmpty ||
+                        anc.applyMethod.isNotEmpty,
+                  ),
+                if (anc.applyUrl.isNotEmpty)
+                  _infoRow(
+                    'Posting Link',
+                    anc.applyUrl,
+                    showTopBorder: anc.companyOverview.isNotEmpty ||
+                        anc.applyMethod.isNotEmpty ||
+                        anc.contactInfo.isNotEmpty,
+                  ),
+              ]),
+            ],
 
-          // 지원 안내 & 기업 정보 섹션
-          if (hasApplicationInfo) ...[
-            const SizedBox(height: 14),
-            _sectionCard(Icons.business_outlined, 'Application & Company', [
-              if (anc.companyOverview.isNotEmpty)
-                _infoRow('Company Info', anc.companyOverview),
-              if (anc.applyMethod.isNotEmpty)
-                _infoRow(
-                  'How to Apply',
-                  anc.applyMethod,
-                  showTopBorder: anc.companyOverview.isNotEmpty,
-                ),
-              if (anc.contactInfo.isNotEmpty)
-                _infoRow(
-                  'Contact',
-                  anc.contactInfo,
-                  showTopBorder: anc.companyOverview.isNotEmpty ||
-                      anc.applyMethod.isNotEmpty,
-                ),
-              if (anc.applyUrl.isNotEmpty)
-                _infoRow(
-                  'Posting Link',
-                  anc.applyUrl,
-                  showTopBorder: anc.companyOverview.isNotEmpty ||
-                      anc.applyMethod.isNotEmpty ||
-                      anc.contactInfo.isNotEmpty,
-                ),
-            ]),
-          ],
-
-          // 하단 스크랩(북마크) 토글 버튼
-          if (widget.onToggleBookmark != null) ...[
+            // 하단 달력 바로 추가 버튼
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               height: 48,
-              child: ElevatedButton.icon(
-                onPressed: _isTogglingBookmark ? null : _handleBookmarkTap,
-                icon: Icon(
-                  _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+              child: OutlinedButton.icon(
+                onPressed: _isBusy ? null : _openAddToCalendarSheet,
+                icon: _isAddingToCalendar
+                    ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    color: _kIndigo,
+                    strokeWidth: 2,
+                  ),
+                )
+                    : const Icon(
+                  Icons.calendar_month_outlined,
                   color: _kIndigo,
                   size: 20,
                 ),
-                label: Text(
-                  _isBookmarked ? 'Saved in Scraped' : 'Save Job Posting',
-                  style: const TextStyle(
+                label: const Text(
+                  'Add to Calendar',
+                  style: TextStyle(
                     color: _kIndigo,
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _kSoftLavender,
-                  disabledBackgroundColor: _kSoftLavender,
-                  elevation: 0,
-                  shadowColor: Colors.transparent,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(
+                    color: _kIndigo,
+                    width: 1.2,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
               ),
             ),
+
+            // 하단 스크랩(북마크) 토글 버튼
+            if (widget.onToggleBookmark != null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: _isBusy ? null : _handleBookmarkTap,
+                  icon: Icon(
+                    _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                    color: _kIndigo,
+                    size: 20,
+                  ),
+                  label: Text(
+                    _isBookmarked ? 'Saved in Scraped' : 'Save Job Posting',
+                    style: const TextStyle(
+                      color: _kIndigo,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _kSoftLavender,
+                    disabledBackgroundColor: _kSoftLavender,
+                    elevation: 0,
+                    shadowColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

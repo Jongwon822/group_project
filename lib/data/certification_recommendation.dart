@@ -299,6 +299,135 @@ class CertificationRecommendationService {
     }
   }
 
+  /// AI 생성 코드
+  /// 개별 시험 일정의 만료(이미 지난 날짜) 여부 판단
+  /// 날짜가 비어있는 상시/정기 문구형 일정(예: TOEIC)은 만료로 보지 않음
+  static bool isScheduleExpired(
+      CertExamSchedule schedule, {
+        DateTime? referenceDate,
+      }) {
+    final now = referenceDate ?? DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final targetDate = schedule.examEnd ??
+        schedule.examStart ??
+        schedule.applyEnd ??
+        schedule.applyStart;
+
+    if (targetDate == null) return false;
+
+    final targetDay =
+    DateTime(targetDate.year, targetDate.month, targetDate.day);
+    return targetDay.isBefore(today);
+  }
+
+  /// 자격증에 이미 지난 시험 일정이 1건 이상 포함되어 있는지 확인
+  static bool hasExpiredSchedules(
+      Certification cert, {
+        DateTime? referenceDate,
+      }) {
+    return cert.schedules.any(
+          (s) => isScheduleExpired(s, referenceDate: referenceDate),
+    );
+  }
+
+  /// schedules만 교체한 새 Certification 객체 생성
+  static Certification _copyWithSchedules(
+      Certification cert,
+      List<CertExamSchedule> schedules,
+      ) {
+    return Certification(
+      id: cert.id,
+      title: cert.title,
+      aliases: cert.aliases,
+      category: cert.category,
+      relatedJobs: cert.relatedJobs,
+      certType: cert.certType,
+      grade: cert.grade,
+      agency: cert.agency,
+      scheduleType: cert.scheduleType,
+      schedules: schedules,
+      eligibility: cert.eligibility,
+      hasRestriction: cert.hasRestriction,
+      examFormat: cert.examFormat,
+      passCriteria: cert.passCriteria,
+      validityMonths: cert.validityMonths,
+      officialUrl: cert.officialUrl,
+      description: cert.description,
+    );
+  }
+
+  /// 자격증 상세 진입 전 만료된 시험 일정을 체크하여 DB 및 메모리(ud.certList)에서 삭제
+  /// 중간 장애 발생 시 메모리와 DB를 원복(롤백)하고 예외를 던짐
+  static Future<({Certification cert, int removedCount})>
+  pruneExpiredSchedulesForCert(
+      Certification cert, {
+        UserData? ud,
+      }) async {
+    final now = DateTime.now();
+    final validSchedules = cert.schedules
+        .where((s) => !isScheduleExpired(s, referenceDate: now))
+        .toList();
+    final removedCount = cert.schedules.length - validSchedules.length;
+
+    if (removedCount == 0) {
+      return (cert: cert, removedCount: 0);
+    }
+
+    if (!await Network.isOnline()) {
+      throw Network.offline;
+    }
+
+    final updatedCert = _copyWithSchedules(cert, validSchedules);
+    final docRef = _certsCollectionRef.doc(_toDocId(cert.id));
+
+    try {
+      // 1) 전체 자격증 컬렉션(Firestore)에서 만료 일정 제거 반영
+      await Network.run(
+            () => docRef.set({
+          ...updatedCert.toJson(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }),
+      );
+
+      // 2) 유저 추천 자격증 목록(ud.certList)에 해당 자격증이 있다면 함께 동기화
+      if (ud != null) {
+        final idx = ud.certList.indexWhere((c) => c.id == cert.id);
+        if (idx != -1) {
+          final prevCertList = List<Certification>.from(ud.certList);
+          ud.certList[idx] = updatedCert;
+
+          final saved = await UserManager.save(ud);
+          if (!saved) {
+            // 장애 복구: 메모리 롤백 + 자격증 DB 원복 시도
+            ud.certList = prevCertList;
+            try {
+              await Network.run(
+                    () => docRef.set({
+                  ...cert.toJson(),
+                  'updatedAt': FieldValue.serverTimestamp(),
+                }),
+              );
+            } catch (rollbackError) {
+              log('자격증 만료 일정 정리 롤백 실패 (${cert.id}): $rollbackError');
+            }
+            throw Network.noResponse;
+          }
+        }
+      }
+
+      log('자격증(${cert.id}) 만료 시험일정 $removedCount건 DB/메모리 삭제 완료');
+      return (cert: updatedCert, removedCount: removedCount);
+    } on FirebaseException catch (e) {
+      log('Firestore 자격증 만료 시험일정 정리 실패 (${cert.id}): ${e.code} / ${e.message}');
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw Network.noResponse;
+      }
+      rethrow;
+    }
+  }
+
+
+
   // 공고 추천 기능 기반 생성 코드
   // --- [추가] OpenRouter AI 기반 추천 자격증 선별 및 ud.certList 동기화 ---
   // 현재 유저의 UserSettings(희망 직무/기업)와 보유 자격증(myCertList)을 기반으로

@@ -9,7 +9,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'dart:async';
 import 'package:group_project/data/job_recommendation.dart';
-import 'package:group_project/data/certification_recommendation.dart';
 
 // 로그아웃 후 로그인 화면에서 안내 메시지를 보여주기 위한 전역 키
 final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
@@ -24,7 +23,7 @@ void main() async {
 
   // 더미 데이터 추가용
   await JobRecommendationService.seedMockJobsToDb(overwriteExisting: false);
-  await CertificationRecommendationService.seedInitialCertificationsToDb();
+  // await CertificationRecommendationService.seedInitialCertificationsToDb();
 
   // .env 파일 로드
   try {

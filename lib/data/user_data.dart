@@ -189,7 +189,7 @@ class Announcement {
       responsibilities: _parseStringList(json['responsibilities']),
       requirements: _parseStringList(json['requirements']),
       preferredQualifications:
-      _parseStringList(json['preferredQualifications']),
+          _parseStringList(json['preferredQualifications']),
       benefits: _parseStringList(json['benefits']),
       techStack: _parseStringList(json['techStack']),
       hiringProcess: _parseStringList(json['hiringProcess']),
@@ -275,6 +275,7 @@ class UserData {
   Map<String, String> resumeList; // 저장된 자소서 목록
   String? activeSessionId; // 현재 로그인중인 세션 아이디
   List<String> scrapedIds; // 스크랩 공고 목록
+  List<String> scrapedCertIds; // 스크랩 자격증 목록
 
   //임시저장(앱 껐다키면 초기화 / 껐다켜도 유지되게 ?)
   // 아직 load, save에 반영되지 않은 사항임, 코드 추가 필요
@@ -299,14 +300,16 @@ class UserData {
       Map<String, int>? companyColors,
       this.userSettings = const UserSettings(),
       this.activeSessionId,
-      List<String>? scrapedIds})
+      List<String>? scrapedIds,
+      List<String>? scrapedCertIds})
       : ancList = ancList ?? [],
         certList = certList ?? [],
         myCertList = myCertList ?? [],
         resumeList = resumeList ?? {},
         scheduleList = scheduleList ?? [],
         companyColors = companyColors ?? {},
-        scrapedIds = scrapedIds ?? [];
+        scrapedIds = scrapedIds ?? [],
+        scrapedCertIds = scrapedCertIds ?? [];
 
   // Map으로 변환
   Map<String, dynamic> toJson() => {
@@ -321,7 +324,8 @@ class UserData {
         'companyColors': companyColors,
         'userSettings': userSettings.toJson(),
         'activeSessionId': activeSessionId,
-        'scrapedIds': scrapedIds
+        'scrapedIds': scrapedIds,
+        'scrapedCertIds': scrapedCertIds,
       };
 
   // UserData로 변환
@@ -366,6 +370,9 @@ class UserData {
       activeSessionId: json['activeSessionId'] as String?,
       scrapedIds: json['scrapedIds'] != null
           ? List<String>.from(json['scrapedIds'] as List)
+          : [],
+      scrapedCertIds: json['scrapedCertIds'] != null
+          ? List<String>.from(json['scrapedCertIds'] as List)
           : [],
     );
   }

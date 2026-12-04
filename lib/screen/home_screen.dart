@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:group_project/screen/career/job_list_screen.dart';
 import 'package:group_project/screen/career/cert_list_screen.dart';
 import 'package:group_project/data/job_recommendation.dart';
+import 'package:group_project/data/certification_recommendation.dart';
 
 // 이거 높이 조정할 일 있으면 주의해서 바꿔줘
 // 위젯안에 위젯을 child로 계속 담다보니까 하나 고치면 나머지도 다 고쳐야됨!!
@@ -28,17 +29,50 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // 현재 세션에서 아직 체크하지 않았다면 전체 공고와 대조해 사라진 추천 공고 제거 후 UI 갱신
   Future<void> _syncAliveRecommendationsOnEntry() async {
+    bool needsRefresh = false;
+
     try {
       final removed = await JobRecommendationService.pruneStaleRecommendedJobs(
         widget.ud,
         skipIfPrunedForSession: true,
       );
-      if (removed > 0 && mounted) {
-        setState(() {});
-      }
+      if (removed > 0) needsRefresh = true;
     } catch (_) {
       // 일시적 네트워크 오류는 무시
     }
+
+    try {
+      final removedCerts = await CertificationRecommendationService
+          .pruneStaleRecommendedCertifications(
+        widget.ud,
+        skipIfPrunedForSession: true,
+      );
+      if (removedCerts > 0) needsRefresh = true;
+    } catch (_) {
+      // 일시적 네트워크 오류는 무시
+    }
+
+    if (needsRefresh && mounted) {
+      setState(() {});
+    }
+  }
+
+  // AI 생성 사용
+  String _formatCertRelatedJobs(Certification cert) {
+    if (cert.relatedJobs.isNotEmpty) {
+      return cert.relatedJobs.join(', ');
+    }
+    if (cert.category.isNotEmpty) {
+      return cert.category;
+    }
+    return '-';
+  }
+
+  String _formatCertCardSubtext(Certification cert) {
+    if (cert.agency.isNotEmpty && cert.category.isNotEmpty) {
+      return '${cert.agency} · ${cert.category}';
+    }
+    return cert.agency.isNotEmpty ? cert.agency : cert.category;
   }
 
   @override
@@ -176,6 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           JobListScreen(ud: widget.ud),
                     ),
                   );
+                  if (mounted) setState(() {});
                 },
                 style: TextButton.styleFrom(
                   minimumSize: Size.zero,
@@ -300,6 +335,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (context) => CertListScreen(ud: widget.ud),
                     ),
                   );
+                  if (mounted) setState(() {});
                 },
                 style: TextButton.styleFrom(
                   minimumSize: Size.zero,
@@ -347,7 +383,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // 추천 자격증이 들어갈 박스 위젯 만드는 함수
-  Widget _buildCertDetailBox(Certification anc) {
+  Widget _buildCertDetailBox(Certification cert) {
+
+    final relatedJobsText = _formatCertRelatedJobs(cert);
+    final subtext = _formatCertCardSubtext(cert);
+
     return Container(
       // 전체 박스 모양 잡기
       width: 270,
@@ -357,14 +397,16 @@ class _HomeScreenState extends State<HomeScreen> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade200, width: 1.5),
       ),
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: Column(
         // 박스 안에 세로로 내용 배치
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
-            anc.title,
+            cert.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 15,
@@ -373,16 +415,22 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            '자격증에 뭐 넣을까?',
+            relatedJobsText,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontWeight: FontWeight.w900,
-              fontSize: 24,
-              letterSpacing: -0.5,
+              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
+              height: 1.3,
+              color: Color(0xFF374151),
+              letterSpacing: -0.2,
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            '자격증에 뭐 넣을까?',
+            subtext,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.grey,
               fontSize: 13,

@@ -4,6 +4,8 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/certification_recommendation.dart';
 import 'package:group_project/data/network.dart';
 import 'package:group_project/utils/block_overlay.dart';
+import 'package:group_project/data/schedule.dart';
+import 'package:group_project/screen/add_schedule_screen.dart' show kColorPalette;
 
 // AI 사용 UI 디자인 제작
 const Color _kIndigo = Color(0xFF4F46E5);
@@ -57,11 +59,32 @@ class _CertListScreenState extends State<CertListScreen> {
   bool get _hasActiveCertFilter =>
       _certOnlyRecommended || _certNoRestrictionOnly || _certPermanentOnly;
 
+  // 자격증 스크랩 토글 및 저장
+  late final Set<String> _bookmarkedCertIds =
+      Set<String>.from(widget.ud.scrapedCertIds);
+  late Set<String> _lastSavedBookmarkedCertIds =
+      Set<String>.from(widget.ud.scrapedCertIds);
+  bool _isSavingBookmark = false;
+  bool _hasPendingBookmarkSave = false;
+  bool _shouldNotifySaveError = false;
+
   // 나의 자격증 탭에서 펼쳐진 카드 ID 집합
   final Set<String> _expandedMyCertIds = {};
 
   Set<String> get _recommendedCertIds =>
       widget.ud.certList.map((e) => e.id).toSet();
+
+  // 전체 자격증 DB와 유저 추천 자격증을 합쳐 ID 기준 중복 없이 반환
+  List<Certification> get _combinedCerts {
+    final map = <String, Certification>{};
+    for (final cert in _allCerts) {
+      map[cert.id] = cert;
+    }
+    for (final cert in widget.ud.certList) {
+      map.putIfAbsent(cert.id, () => cert);
+    }
+    return map.values.toList();
+  }
 
   @override
   void initState() {
@@ -86,11 +109,22 @@ class _CertListScreenState extends State<CertListScreen> {
     try {
       final certs = await CertificationRecommendationService
           .fetchAllCertificationsFromDb();
+      // 전체 자격증 목록 기준으로 사라진 추천 자격증 정리
+      try {
+        await CertificationRecommendationService
+            .pruneStaleRecommendedCertifications(
+          widget.ud,
+          cachedAllCerts: certs,
+        );
+      } catch (_) {}
+
       if (!mounted) return;
       setState(() {
         _allCerts = certs;
         _isCertLoading = false;
       });
+      // DB에서 사라진 유령 스크랩 ID 정리
+      _cleanupGhostBookmarks();
     } on NetworkException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -137,6 +171,83 @@ class _CertListScreenState extends State<CertListScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Failed to refresh your certifications.')),
       );
+    }
+  }
+
+  // 공고 코드 기반 AI 생성
+  // 자격증 스크랩 정리
+  void _cleanupGhostBookmarks() {
+    if (_allCerts.isEmpty) return;
+
+    final validIds = _combinedCerts.map((c) => c.id).toSet();
+    final ghostIds = _bookmarkedCertIds.difference(validIds);
+    if (ghostIds.isEmpty) return;
+
+    setState(() {
+      _bookmarkedCertIds.removeAll(ghostIds);
+      widget.ud.scrapedCertIds = _bookmarkedCertIds.toList();
+    });
+
+    _persistBookmarks(silent: true);
+  }
+
+  Future<bool> _toggleBookmark(String id) async {
+    setState(() {
+      if (_bookmarkedCertIds.contains(id)) {
+        _bookmarkedCertIds.remove(id);
+      } else {
+        _bookmarkedCertIds.add(id);
+      }
+      widget.ud.scrapedCertIds = _bookmarkedCertIds.toList();
+    });
+
+    await _persistBookmarks();
+    return _bookmarkedCertIds.contains(id);
+  }
+
+  Future<void> _persistBookmarks({bool silent = false}) async {
+    if (!silent) {
+      _shouldNotifySaveError = true;
+    }
+
+    if (_isSavingBookmark) {
+      _hasPendingBookmarkSave = true;
+      return;
+    }
+
+    _isSavingBookmark = true;
+    try {
+      do {
+        _hasPendingBookmarkSave = false;
+        final snapshot = Set<String>.from(_bookmarkedCertIds);
+        widget.ud.scrapedCertIds = snapshot.toList();
+
+        final saved = await UserManager.save(widget.ud);
+        if (saved) {
+          _lastSavedBookmarkedCertIds = snapshot;
+        } else {
+          if (mounted) {
+            setState(() {
+              _bookmarkedCertIds
+                ..clear()
+                ..addAll(_lastSavedBookmarkedCertIds);
+              widget.ud.scrapedCertIds = _bookmarkedCertIds.toList();
+            });
+            if (_shouldNotifySaveError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                      'Failed to save bookmark. Please check your network connection.'),
+                ),
+              );
+            }
+          }
+          break;
+        }
+      } while (_hasPendingBookmarkSave);
+    } finally {
+      _isSavingBookmark = false;
+      _shouldNotifySaveError = false;
     }
   }
 
@@ -213,11 +324,17 @@ class _CertListScreenState extends State<CertListScreen> {
     return s.round.isNotEmpty ? s.round : cert.scheduleType;
   }
 
+  // all / scraped 필터 공통 적용
   List<Certification> get _filteredCerts {
     final recSet = _recommendedCertIds;
+    final source = _selectedCertTab == _CertTab.scraped
+        ? _combinedCerts
+            .where((cert) => _bookmarkedCertIds.contains(cert.id))
+            .toList()
+        : _allCerts;
     final query = _certSearchQuery.trim().toLowerCase();
 
-    final list = _allCerts.where((cert) {
+    final list = source.where((cert) {
       if (_certOnlyRecommended && !recSet.contains(cert.id)) return false;
       if (_certNoRestrictionOnly && cert.hasRestriction) return false;
       if (_certPermanentOnly && cert.validityMonths != null) return false;
@@ -534,7 +651,9 @@ class _CertListScreenState extends State<CertListScreen> {
                 duration: const Duration(milliseconds: 160),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _selectedCertTab == _CertTab.all ? Colors.black : Colors.transparent,
+                  color: _selectedCertTab == _CertTab.all
+                      ? Colors.black
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -542,7 +661,9 @@ class _CertListScreenState extends State<CertListScreen> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: _selectedCertTab == _CertTab.all ? Colors.white : _kTextSecondary,
+                    color: _selectedCertTab == _CertTab.all
+                        ? Colors.white
+                        : _kTextSecondary,
                   ),
                 ),
               ),
@@ -555,7 +676,9 @@ class _CertListScreenState extends State<CertListScreen> {
                 duration: const Duration(milliseconds: 160),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _selectedCertTab == _CertTab.scraped ? Colors.black : Colors.transparent,
+                  color: _selectedCertTab == _CertTab.scraped
+                      ? Colors.black
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -563,7 +686,9 @@ class _CertListScreenState extends State<CertListScreen> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: _selectedCertTab == _CertTab.scraped ? Colors.white : _kTextSecondary,
+                    color: _selectedCertTab == _CertTab.scraped
+                        ? Colors.white
+                        : _kTextSecondary,
                   ),
                 ),
               ),
@@ -576,7 +701,9 @@ class _CertListScreenState extends State<CertListScreen> {
                 duration: const Duration(milliseconds: 160),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _selectedCertTab == _CertTab.myCerts ? Colors.black : Colors.transparent,
+                  color: _selectedCertTab == _CertTab.myCerts
+                      ? Colors.black
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -584,7 +711,9 @@ class _CertListScreenState extends State<CertListScreen> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: _selectedCertTab == _CertTab.myCerts ? Colors.white : _kTextSecondary,
+                    color: _selectedCertTab == _CertTab.myCerts
+                        ? Colors.white
+                        : _kTextSecondary,
                   ),
                 ),
               ),
@@ -633,11 +762,9 @@ class _CertListScreenState extends State<CertListScreen> {
               child: _buildSegmentedTabBar(),
             ),
             Expanded(
-              child: _selectedCertTab == _CertTab.all
-                  ? _buildAllCertsTab()
-                  : _selectedCertTab == _CertTab.scraped
-                      ? _buildScrapedTab()
-                      : _buildMyCertsTab(),
+              child: _selectedCertTab == _CertTab.myCerts
+                  ? _buildMyCertsTab()
+                  : _buildCertCatalogTab(),
             ),
           ],
         ),
@@ -647,7 +774,7 @@ class _CertListScreenState extends State<CertListScreen> {
 
   // ---------------- 전체 탭 ----------------
 
-  Widget _buildAllCertsTab() {
+  Widget _buildCertCatalogTab() {
     final certs = _filteredCerts;
 
     return Column(
@@ -693,10 +820,30 @@ class _CertListScreenState extends State<CertListScreen> {
                     },
                   ),
                 IconButton(
-                  icon: Icon(
-                    Icons.tune,
-                    size: 20,
-                    color: _hasActiveCertFilter ? _kIndigo : _kTextSecondary,
+                  icon: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(
+                        Icons.tune,
+                        size: 20,
+                        color:
+                            _hasActiveCertFilter ? _kIndigo : _kTextSecondary,
+                      ),
+                      if (_hasActiveCertFilter) ...{
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: const BoxDecoration(
+                              color: _kIndigo,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        )
+                      }
+                    ],
                   ),
                   onPressed: _openCertFilterSheet,
                 ),
@@ -766,13 +913,17 @@ class _CertListScreenState extends State<CertListScreen> {
   }
 
   Widget _buildAllCertsListBody(List<Certification> certs) {
-    if (_isCertLoading && _allCerts.isEmpty) {
+    if (_selectedCertTab == _CertTab.all &&
+        _isCertLoading &&
+        _allCerts.isEmpty) {
       return const Center(
         child: CircularProgressIndicator(color: Colors.black),
       );
     }
 
-    if (_certErrorMessage != null && _allCerts.isEmpty) {
+    if (_selectedCertTab == _CertTab.all &&
+        _certErrorMessage != null &&
+        _allCerts.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -849,6 +1000,7 @@ class _CertListScreenState extends State<CertListScreen> {
 
   Widget _buildCertListCard(Certification cert) {
     final isRecommended = _recommendedCertIds.contains(cert.id);
+    final isBookmarked = _bookmarkedCertIds.contains(cert.id);
     final upcomingDate = _nextUpcomingDate(cert);
     final String secondaryBadge =
         upcomingDate != null ? _formatDDay(upcomingDate) : cert.certType;
@@ -867,8 +1019,21 @@ class _CertListScreenState extends State<CertListScreen> {
             context,
             MaterialPageRoute(
               builder: (_) => CertificationDetailPage(
+                ud: widget.ud, // 달력에 바로 추가하기 위한 ud정보 필요
                 cert: cert,
                 isRecommended: isRecommended,
+                initialIsBookmarked: isBookmarked,
+                onToggleBookmark: () => _toggleBookmark(cert.id),
+                onCertUpdated: (updatedCert) {
+                  if (!mounted) return;
+                  setState(() {
+                    final idx =
+                    _allCerts.indexWhere((c) => c.id == updatedCert.id);
+                    if (idx != -1) {
+                      _allCerts[idx] = updatedCert;
+                    }
+                  });
+                },
                 onRegisterToMyCerts: () {
                   Navigator.pop(context);
                   setState(() => _selectedCertTab = _CertTab.myCerts);
@@ -877,6 +1042,7 @@ class _CertListScreenState extends State<CertListScreen> {
               ),
             ),
           );
+          if (mounted) setState(() {});
         },
         child: Container(
           padding: const EdgeInsets.all(18),
@@ -884,15 +1050,18 @@ class _CertListScreenState extends State<CertListScreen> {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: _kBorderGray, width: 1),
           ),
-          child: Row(
+          // 구조 통일
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
                       children: [
-                        if (isRecommended) ...[
+                        if (isRecommended)
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
@@ -911,8 +1080,6 @@ class _CertListScreenState extends State<CertListScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                        ],
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -933,48 +1100,72 @@ class _CertListScreenState extends State<CertListScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      cert.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: _kTextPrimary,
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _toggleBookmark(cert.id),
+                    child: Padding(
+                      padding:
+                          const EdgeInsets.only(left: 12, top: 2, bottom: 2),
+                      child: Icon(
+                        isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                        size: 21,
+                        color: isBookmarked ? _kIndigo : _kTextMuted,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      scheduleHeadline,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: _kTextPrimary,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      agencyAndCategory,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: _kTextSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: _kTextMuted,
-                size: 22,
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          cert.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: _kTextPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          scheduleHeadline,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: _kTextPrimary,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          agencyAndCategory,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: _kTextSecondary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: _kTextMuted,
+                    size: 22,
+                  ),
+                ],
               ),
             ],
           ),
@@ -983,10 +1174,12 @@ class _CertListScreenState extends State<CertListScreen> {
     );
   }
 
+  /*
   Widget _buildScrapedTab() {
     // 미구현
     return const Text('미구현');
   }
+  */
 
   // ---------------- 나의 자격증 탭 ----------------
 
@@ -1384,22 +1577,591 @@ class _CertListScreenState extends State<CertListScreen> {
 // 전체 탭에서 자격증 박스 선택 시 이동하는 자격증 상세 페이지
 // ===========================================================================
 
-class CertificationDetailPage extends StatelessWidget {
+// AI 생성 코드 - 달력 자동 추가 및 장애복구 시스템 구현
+// 자격증 상세페이지 달력 추가 바텀시트용 선택 항목 모델
+class _CertCalendarOption {
+  final String title;
+  final String subtitle;
+  final String badge;
+  final DateTime date;
+
+  const _CertCalendarOption({
+    required this.title,
+    required this.subtitle,
+    required this.badge,
+    required this.date,
+  });
+}
+
+class CertificationDetailPage extends StatefulWidget {
+  final UserData ud;
   final Certification cert;
   final bool isRecommended;
   final VoidCallback? onRegisterToMyCerts;
+  final bool initialIsBookmarked;
+  final Future<bool> Function()? onToggleBookmark;
+  final ValueChanged<Certification>? onCertUpdated;
 
   const CertificationDetailPage({
     super.key,
+    required this.ud,
     required this.cert,
     this.isRecommended = false,
     this.onRegisterToMyCerts,
+    this.initialIsBookmarked = false,
+    this.onToggleBookmark,
+    this.onCertUpdated,
   });
+
+  @override
+  State<CertificationDetailPage> createState() =>
+      _CertificationDetailPageState();
+}
+
+class _CertificationDetailPageState extends State<CertificationDetailPage> {
+  // 만료 시험일정 정리 상태 및 현재 표시 중인 자격증 상태
+  late Certification _cert;
+  bool _isCheckingSchedules = false;
+  String? _scheduleSyncError;
+
+  // 달력 추가 저장 중 상태
+  bool _isAddingToCalendar = false;
+
+  late bool _isBookmarked;
+  bool _isTogglingBookmark = false;
+
+  // 로딩 중 뒤로가기 및 화면 잠금 판단 플래그
+  bool get _isBusy =>
+      _isCheckingSchedules || _isAddingToCalendar || _isTogglingBookmark;
+
+  @override
+  void initState() {
+    super.initState();
+    _cert = widget.cert;
+    _isBookmarked = widget.initialIsBookmarked;
+
+    // 상세 내용을 보여주기 전 이미 지난 시험일자가 있는지 확인
+    if (CertificationRecommendationService.hasExpiredSchedules(_cert)) {
+      _isCheckingSchedules = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _pruneExpiredSchedulesIfNeeded();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    // 페이지 종료 시 화면 잠금 안전 해제
+    clearTouchBlock(context);
+    super.dispose();
+  }
+
+  // 만료 시험일정 DB/메모리 삭제 + 화면잠금 + 장애 발생 시 복구
+  Future<void> _pruneExpiredSchedulesIfNeeded() async {
+    setState(() {
+      _isCheckingSchedules = true;
+      _scheduleSyncError = null;
+    });
+    touchBlock(context, true);
+
+    final prevCert = _cert;
+    final prevUserCertList = List<Certification>.from(widget.ud.certList);
+
+    try {
+      final result = await CertificationRecommendationService
+          .pruneExpiredSchedulesForCert(
+        _cert,
+        ud: widget.ud,
+      );
+      if (!mounted) return;
+
+      setState(() {
+        _cert = result.cert;
+        _isCheckingSchedules = false;
+        _scheduleSyncError = null;
+      });
+      widget.onCertUpdated?.call(result.cert);
+
+      if (result.removedCount > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Removed ${result.removedCount} past exam schedule(s).',
+            ),
+          ),
+        );
+      }
+    } on NetworkException catch (e) {
+      // 장애 복구: 메모리 원복
+      widget.ud.certList = prevUserCertList;
+      widget.onCertUpdated?.call(prevCert);
+      if (!mounted) return;
+      setState(() {
+        _cert = prevCert;
+        _isCheckingSchedules = false;
+        _scheduleSyncError = e.message;
+      });
+    } catch (_) {
+      // 장애 복구: 메모리 원복
+      widget.ud.certList = prevUserCertList;
+      widget.onCertUpdated?.call(prevCert);
+      if (!mounted) return;
+      setState(() {
+        _cert = prevCert;
+        _isCheckingSchedules = false;
+        _scheduleSyncError =
+        'Failed to clean up past exam schedules. Please try again.';
+      });
+    } finally {
+      clearTouchBlock(context);
+    }
+  }
+
+  Future<void> _handleBookmarkTap() async {
+    if (_isTogglingBookmark || widget.onToggleBookmark == null) return;
+
+    setState(() {
+      _isTogglingBookmark = true;
+      _isBookmarked = !_isBookmarked;
+    });
+
+    try {
+      final syncedState = await widget.onToggleBookmark!();
+      if (mounted) {
+        setState(() => _isBookmarked = syncedState);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isTogglingBookmark = false);
+      }
+    }
+  }
+
+  // 날짜 비교 및 D-Day 계산 유틸
+  bool _isSameDate(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  int _daysRemaining(DateTime targetDate) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(targetDate.year, targetDate.month, targetDate.day);
+    return target.difference(today).inDays;
+  }
+
+  String _formatDDay(DateTime targetDate) {
+    final diff = _daysRemaining(targetDate);
+    if (diff > 0) return 'D-$diff';
+    if (diff == 0) return 'D-Day';
+    return 'Closed';
+  }
+
+  // 시험 일정 정렬 기준일 추출 및 날짜순 오름차순 정렬
+  DateTime? _scheduleSortAnchor(CertExamSchedule s) {
+    return s.examStart ??
+        s.examEnd ??
+        s.applyStart ??
+        s.applyEnd ??
+        s.resultDate;
+  }
+
+  List<CertExamSchedule> _getSortedSchedules(List<CertExamSchedule> raw) {
+    final list = List<CertExamSchedule>.from(raw);
+    list.sort((a, b) {
+      final dateA = _scheduleSortAnchor(a);
+      final dateB = _scheduleSortAnchor(b);
+      if (dateA == null && dateB == null) {
+        return a.round.compareTo(b.round);
+      }
+      if (dateA == null) return 1; // 날짜 없는 상시/문구형 일정은 뒤로 배치
+      if (dateB == null) return -1;
+
+      final cmp = dateA.compareTo(dateB);
+      if (cmp != 0) return cmp;
+
+      final applyA = a.applyStart;
+      final applyB = b.applyStart;
+      if (applyA != null && applyB != null) {
+        final applyCmp = applyA.compareTo(applyB);
+        if (applyCmp != 0) return applyCmp;
+      }
+      return a.stage.compareTo(b.stage);
+    });
+    return list;
+  }
+
+  // 자격증 시험 일정에서 달력에 추가 가능한 날짜 목록 생성
+  List<_CertCalendarOption> _buildCalendarOptions(Certification cert) {
+    final sorted = _getSortedSchedules(cert.schedules);
+    final options = <_CertCalendarOption>[];
+
+    for (final s in sorted) {
+      final stageLabel =
+      (s.stage.isNotEmpty && s.stage != '단일') ? ' (${s.stage})' : '';
+      final prefix = '${s.round}$stageLabel'.trim();
+      final prefixWithSpace = prefix.isNotEmpty ? '$prefix ' : '';
+
+      if (s.applyStart != null) {
+        options.add(
+          _CertCalendarOption(
+            title: '${cert.title} ($prefixWithSpace Apply Start)'
+                .replaceAll('  ', ' '),
+            subtitle: prefix.isNotEmpty ? '$prefix · Application Start' : 'Application Start',
+            badge: 'Apply Start',
+            date: s.applyStart!,
+          ),
+        );
+      }
+      if (s.applyEnd != null &&
+          (s.applyStart == null || !_isSameDate(s.applyStart!, s.applyEnd!))) {
+        options.add(
+          _CertCalendarOption(
+            title: '${cert.title} ($prefixWithSpace Apply Deadline)'
+                .replaceAll('  ', ' '),
+            subtitle: prefix.isNotEmpty ? '$prefix · Application Deadline' : 'Application Deadline',
+            badge: 'Deadline',
+            date: s.applyEnd!,
+          ),
+        );
+      }
+      if (s.examStart != null) {
+        final hasSeparateEnd =
+            s.examEnd != null && !_isSameDate(s.examStart!, s.examEnd!);
+        options.add(
+          _CertCalendarOption(
+            title:
+            '${cert.title} ($prefixWithSpace ${hasSeparateEnd ? 'Exam Start' : 'Exam'})'
+                .replaceAll('  ', ' '),
+            subtitle: prefix.isNotEmpty
+                ? '$prefix · ${hasSeparateEnd ? 'Exam Start' : 'Exam Date'}'
+                : (hasSeparateEnd ? 'Exam Start' : 'Exam Date'),
+            badge: hasSeparateEnd ? 'Exam Start' : 'Exam',
+            date: s.examStart!,
+          ),
+        );
+      }
+      if (s.examEnd != null &&
+          (s.examStart == null || !_isSameDate(s.examStart!, s.examEnd!))) {
+        options.add(
+          _CertCalendarOption(
+            title: '${cert.title} ($prefixWithSpace Exam End)'
+                .replaceAll('  ', ' '),
+            subtitle: prefix.isNotEmpty ? '$prefix · Exam End' : 'Exam End',
+            badge: 'Exam End',
+            date: s.examEnd!,
+          ),
+        );
+      }
+      if (s.resultDate != null) {
+        options.add(
+          _CertCalendarOption(
+            title: '${cert.title} ($prefixWithSpace Result)'
+                .replaceAll('  ', ' '),
+            subtitle: prefix.isNotEmpty ? '$prefix · Result Date' : 'Result Date',
+            badge: 'Result',
+            date: s.resultDate!,
+          ),
+        );
+      }
+    }
+
+    options.sort((a, b) => a.date.compareTo(b.date));
+    return options;
+  }
+
+  // 기존 달력 기업 색상 맵에서 대소문자 무시 일치 키 조회
+  String _resolveCompanyKey(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) return '';
+    final lower = trimmed.toLowerCase();
+    for (final existing in widget.ud.companyColors.keys) {
+      if (existing.toLowerCase() == lower) return existing;
+    }
+    return trimmed;
+  }
+
+  // 동일 일정이 달력에 이미 등록되어 있는지 확인
+  bool _isOptionAlreadyAdded(_CertCalendarOption opt, String companyKey) {
+    return widget.ud.scheduleList.any(
+          (item) =>
+      item.title == opt.title &&
+          item.company == companyKey &&
+          _isSameDate(item.date, opt.date),
+    );
+  }
+
+  // 달력에 추가할 시험 일정 선택 바텀시트 열기
+  Future<void> _openAddToCalendarSheet() async {
+    if (_isBusy) return;
+
+    final options = _buildCalendarOptions(_cert);
+    if (options.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No specific exam dates available to add to Calendar.'),
+        ),
+      );
+      return;
+    }
+
+    final companyKey = _resolveCompanyKey(_cert.title);
+    final dateFmt = DateFormat('yyyy.MM.dd (E)');
+
+    final selected = await showModalBottomSheet<_CertCalendarOption>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.65,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Add Exam Schedule to Calendar',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: _kTextPrimary,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close, color: _kTextSecondary),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Select a schedule below to add it directly to your calendar.',
+                    style: TextStyle(fontSize: 13, color: _kTextSecondary),
+                  ),
+                  const SizedBox(height: 14),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: options.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final opt = options[index];
+                        final alreadyAdded =
+                        _isOptionAlreadyAdded(opt, companyKey);
+                        final dDay = _formatDDay(opt.date);
+                        final daysLeft = _daysRemaining(opt.date);
+                        final isUrgent = daysLeft >= 0 && daysLeft <= 7;
+
+                        return Material(
+                          color: alreadyAdded ? _kSurfaceGray : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => Navigator.pop(sheetContext, opt),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: alreadyAdded
+                                      ? _kBorderGray
+                                      : const Color(0xFFD1D5DB),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            _pillBadge(
+                                              opt.badge,
+                                              _kSoftLavender,
+                                              _kIndigo,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            _pillBadge(
+                                              dDay,
+                                              isUrgent
+                                                  ? const Color(0xFFFEF2F2)
+                                                  : _kTrackGray,
+                                              isUrgent
+                                                  ? _kUrgentRed
+                                                  : const Color(0xFF4B5563),
+                                            ),
+                                            if (alreadyAdded) ...[
+                                              const SizedBox(width: 6),
+                                              _pillBadge(
+                                                'Added',
+                                                const Color(0xFFECFDF5),
+                                                const Color(0xFF059669),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          opt.subtitle,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: _kTextPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          dateFmt.format(opt.date),
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: _kTextSecondary,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    alreadyAdded
+                                        ? Icons.check_circle_rounded
+                                        : Icons.add_circle_outline_rounded,
+                                    color: alreadyAdded
+                                        ? const Color(0xFF059669)
+                                        : _kIndigo,
+                                    size: 22,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selected == null || !mounted) return;
+    if (_isOptionAlreadyAdded(selected, companyKey)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This schedule is already in your calendar.'),
+        ),
+      );
+      return;
+    }
+
+    await _addScheduleToCalendar(selected, companyKey);
+  }
+
+  // 선택한 일정을 달력에 저장 + 화면잠금 + 장애 발생 시 원복
+  Future<void> _addScheduleToCalendar(
+      _CertCalendarOption opt,
+      String companyKey,
+      ) async {
+    if (_isAddingToCalendar) return;
+
+    setState(() => _isAddingToCalendar = true);
+    touchBlock(context, true);
+
+    // 장애 복구용 스냅샷 저장
+    final prevSchedules = List<ScheduleItem>.from(widget.ud.scheduleList);
+    final prevCompanyColors = Map<String, int>.from(widget.ud.companyColors);
+
+    try {
+      if (!await Network.isOnline()) {
+        throw Network.offline;
+      }
+
+      if (companyKey.isNotEmpty &&
+          !widget.ud.companyColors.containsKey(companyKey)) {
+        widget.ud.companyColors[companyKey] =
+        kColorPalette[widget.ud.companyColors.length % kColorPalette.length];
+      }
+
+      final newItem = ScheduleItem(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        title: opt.title,
+        company: companyKey,
+        date: DateTime(opt.date.year, opt.date.month, opt.date.day),
+      );
+      widget.ud.scheduleList.add(newItem);
+
+      final saved = await UserManager.save(widget.ud);
+      if (!saved) {
+        throw Network.noResponse;
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Added to Calendar: ${opt.subtitle} (${DateFormat('yyyy.MM.dd').format(opt.date)})',
+          ),
+        ),
+      );
+    } on NetworkException catch (e) {
+      // 장애 복구: 일정 목록 및 색상 맵 롤백
+      widget.ud.scheduleList
+        ..clear()
+        ..addAll(prevSchedules);
+      widget.ud.companyColors
+        ..clear()
+        ..addAll(prevCompanyColors);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      // 장애 복구: 일정 목록 및 색상 맵 롤백
+      widget.ud.scheduleList
+        ..clear()
+        ..addAll(prevSchedules);
+      widget.ud.companyColors
+        ..clear()
+        ..addAll(prevCompanyColors);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to add schedule to Calendar. Please try again.'),
+        ),
+      );
+    } finally {
+      clearTouchBlock(context);
+      if (mounted) {
+        setState(() => _isAddingToCalendar = false);
+      }
+    }
+  }
 
   String _formatDateRange(DateTime? start, DateTime? end) {
     final fmt = DateFormat('yyyy.MM.dd');
     if (start != null && end != null) {
-      if (start == end) return fmt.format(start);
+      if (_isSameDate(start, end)) return fmt.format(start);
       return '${fmt.format(start)} ~ ${fmt.format(end)}';
     }
     if (start != null) return fmt.format(start);
@@ -1452,8 +2214,8 @@ class CertificationDetailPage extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: showTopBorder
           ? const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFFF0F0F0))),
-            )
+        border: Border(top: BorderSide(color: Color(0xFFF0F0F0))),
+      )
           : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1483,219 +2245,479 @@ class CertificationDetailPage extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final feeFmt = NumberFormat('#,###');
-    final dateFmt = DateFormat('yyyy.MM.dd');
+  // 시험 일정 개별 항목 렌더링 (첫 번째 가장 가까운 일정 강조 처리)
+  Widget _buildScheduleItemCard(
+      CertExamSchedule s,
+      int idx, {
+        required bool isHighlightedNearest,
+        required NumberFormat feeFmt,
+        required DateFormat dateFmt,
+      }) {
+    final anchorDate = s.examStart ?? s.applyEnd ?? s.applyStart ?? s.examEnd;
+    final dDayText = anchorDate != null ? _formatDDay(anchorDate) : null;
+    final daysLeft = anchorDate != null ? _daysRemaining(anchorDate) : null;
+    final isUrgent = daysLeft != null && daysLeft >= 0 && daysLeft <= 7;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: const Text(
-          'Certification Details',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-            color: Colors.black,
-          ),
+    if (isHighlightedNearest) {
+      return Container(
+        margin: const EdgeInsets.only(top: 2, bottom: 8),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _kSoftLavender,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: _kIndigo, width: 1.5),
         ),
-        centerTitle: true,
-        backgroundColor: Colors.white,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _kBorderGray),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    if (isRecommended)
-                      _pillBadge('Recommended', _kSoftLavender, _kIndigo),
-                    _pillBadge(
-                        cert.certType, _kTrackGray, const Color(0xFF4B5563)),
-                    _pillBadge(
-                        cert.category, _kTrackGray, const Color(0xFF4B5563)),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  cert.title,
+                _pillBadge('Next Exam', _kIndigo, Colors.white),
+                if (dDayText != null)
+                  _pillBadge(
+                    dDayText,
+                    isUrgent ? const Color(0xFFFEF2F2) : Colors.white,
+                    isUrgent ? _kUrgentRed : _kIndigo,
+                  ),
+                if (s.stage.isNotEmpty && s.stage != '단일')
+                  _pillBadge(s.stage, Colors.white, _kIndigo),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              s.round.isNotEmpty ? s.round : 'Upcoming Schedule',
+              style: const TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+                color: _kIndigo,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (s.applyStart != null || s.applyEnd != null)
+              _scheduleMetaRow(
+                'Application',
+                _formatDateRange(s.applyStart, s.applyEnd),
+                highlightValue: true,
+              ),
+            if (s.examStart != null || s.examEnd != null)
+              _scheduleMetaRow(
+                'Exam Date',
+                _formatDateRange(s.examStart, s.examEnd),
+                highlightValue: true,
+              ),
+            if (s.resultDate != null)
+              _scheduleMetaRow(
+                'Result Date',
+                dateFmt.format(s.resultDate!),
+                highlightValue: true,
+              ),
+            if (s.fee > 0)
+              _scheduleMetaRow(
+                'Exam Fee',
+                '${feeFmt.format(s.fee)} KRW',
+                highlightValue: true,
+              ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: idx > 0
+          ? const BoxDecoration(
+        border: Border(
+          top: BorderSide(color: Color(0xFFF0F0F0)),
+        ),
+      )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  s.round.isNotEmpty ? s.round : 'Schedule ${idx + 1}',
                   style: const TextStyle(
-                    fontSize: 20,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.bold,
                     color: _kTextPrimary,
                   ),
                 ),
-                if (cert.aliases.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    cert.aliases.join(' · '),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: _kTextMuted,
+              ),
+              if (s.stage.isNotEmpty && s.stage != '단일') ...[
+                const SizedBox(width: 8),
+                _pillBadge(s.stage, _kSoftLavender, _kIndigo),
+              ],
+              if (dDayText != null) ...[
+                const SizedBox(width: 6),
+                _pillBadge(dDayText, _kTrackGray, const Color(0xFF4B5563)),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (s.applyStart != null || s.applyEnd != null)
+            _scheduleMetaRow(
+              'Application',
+              _formatDateRange(s.applyStart, s.applyEnd),
+            ),
+          if (s.examStart != null || s.examEnd != null)
+            _scheduleMetaRow(
+              'Exam Date',
+              _formatDateRange(s.examStart, s.examEnd),
+            ),
+          if (s.resultDate != null)
+            _scheduleMetaRow(
+              'Result Date',
+              dateFmt.format(s.resultDate!),
+            ),
+          if (s.fee > 0)
+            _scheduleMetaRow(
+              'Exam Fee',
+              '${feeFmt.format(s.fee)} KRW',
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cert = _cert;
+    final feeFmt = NumberFormat('#,###');
+    final dateFmt = DateFormat('yyyy.MM.dd');
+    // [수정 - 3번] 시험 일정 날짜 오름차순 정렬
+    final sortedSchedules = _getSortedSchedules(cert.schedules);
+
+    return PopScope(
+      // 로딩 중 뒤로가기 차단
+      canPop: !_isBusy,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          title: const Text(
+            'Certification Details',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              color: Colors.black,
+            ),
+          ),
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            onPressed: _isBusy ? null : () => Navigator.pop(context),
+          ),
+          actions: [
+            if (widget.onToggleBookmark != null &&
+                !_isCheckingSchedules &&
+                _scheduleSyncError == null)
+              IconButton(
+                tooltip:
+                _isBookmarked ? 'Remove bookmark' : 'Save certification',
+                onPressed: _isBusy ? null : _handleBookmarkTap,
+                icon: Icon(
+                  _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                  color: _isBookmarked ? _kIndigo : Colors.black,
+                  size: 22,
+                ),
+              ),
+            const SizedBox(width: 4),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child:
+            Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
+          ),
+        ),
+        // 만료 일정 정리 중이면 로딩 표시 / 장애 시 복구 재시도 화면 표시
+        body: _isCheckingSchedules
+            ? const Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(color: Colors.black),
+              SizedBox(height: 14),
+              Text(
+                'Checking and updating exam schedules...',
+                style: TextStyle(fontSize: 14, color: _kTextSecondary),
+              ),
+            ],
+          ),
+        )
+            : _scheduleSyncError != null
+            ? Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.wifi_off_rounded,
+                  size: 44,
+                  color: _kTextMuted,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _scheduleSyncError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: _kTextSecondary,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: _pruneExpiredSchedulesIfNeeded,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.black,
+                    side: const BorderSide(color: Color(0xFFD1D5DB)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                ],
-                if (cert.agency.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    cert.agency,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: _kTextSecondary,
-                    ),
-                  ),
-                ],
-                if (cert.description.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    cert.description,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF374151),
-                      height: 1.5,
-                    ),
-                  ),
-                ],
+                  child: const Text('Retry'),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          _sectionCard(Icons.info_outline_rounded, 'Overview', [
-            _infoRow('Grade', cert.grade),
-            _infoRow('Schedule Type', cert.scheduleType, showTopBorder: true),
-            _infoRow('Eligibility', cert.eligibility, showTopBorder: true),
-            _infoRow('Exam Format', cert.examFormat, showTopBorder: true),
-            _infoRow('Pass Criteria', cert.passCriteria, showTopBorder: true),
-            _infoRow(
-              'Validity',
-              cert.validityMonths == null
-                  ? 'Permanent'
-                  : '${cert.validityMonths} months',
-              showTopBorder: true,
-            ),
-            if (cert.relatedJobs.isNotEmpty)
-              _infoRow(
-                'Related Jobs',
-                cert.relatedJobs.join(', '),
-                showTopBorder: true,
+        )
+            : ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _kBorderGray),
               ),
-            if (cert.officialUrl.isNotEmpty)
-              _infoRow('Official Site', cert.officialUrl, showTopBorder: true),
-          ]),
-          if (cert.schedules.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            _sectionCard(
-              Icons.calendar_today_rounded,
-              'Exam Schedules',
-              cert.schedules.asMap().entries.map((entry) {
-                final idx = entry.key;
-                final s = entry.value;
-                return Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: idx > 0
-                      ? const BoxDecoration(
-                          border: Border(
-                            top: BorderSide(color: Color(0xFFF0F0F0)),
-                          ),
-                        )
-                      : null,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            s.round.isNotEmpty
-                                ? s.round
-                                : 'Schedule ${idx + 1}',
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.bold,
-                              color: _kTextPrimary,
-                            ),
-                          ),
-                          if (s.stage.isNotEmpty && s.stage != '단일') ...[
-                            const SizedBox(width: 8),
-                            _pillBadge(s.stage, _kSoftLavender, _kIndigo),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (s.applyStart != null || s.applyEnd != null)
-                        _scheduleMetaRow(
-                          'Application',
-                          _formatDateRange(s.applyStart, s.applyEnd),
-                        ),
-                      if (s.examStart != null || s.examEnd != null)
-                        _scheduleMetaRow(
-                          'Exam Date',
-                          _formatDateRange(s.examStart, s.examEnd),
-                        ),
-                      if (s.resultDate != null)
-                        _scheduleMetaRow(
-                          'Result Date',
-                          dateFmt.format(s.resultDate!),
-                        ),
-                      if (s.fee > 0)
-                        _scheduleMetaRow(
-                          'Exam Fee',
-                          '${feeFmt.format(s.fee)} KRW',
-                        ),
+                      if (widget.isRecommended)
+                        _pillBadge(
+                            'Recommended', _kSoftLavender, _kIndigo),
+                      _pillBadge(cert.certType, _kTrackGray,
+                          const Color(0xFF4B5563)),
+                      _pillBadge(cert.category, _kTrackGray,
+                          const Color(0xFF4B5563)),
                     ],
                   ),
-                );
-              }).toList(),
+                  const SizedBox(height: 12),
+                  Text(
+                    cert.title,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: _kTextPrimary,
+                    ),
+                  ),
+                  if (cert.aliases.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      cert.aliases.join(' · '),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: _kTextMuted,
+                      ),
+                    ),
+                  ],
+                  if (cert.agency.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      cert.agency,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: _kTextSecondary,
+                      ),
+                    ),
+                  ],
+                  if (cert.description.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      cert.description,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Color(0xFF374151),
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ],
-          if (onRegisterToMyCerts != null) ...[
+            const SizedBox(height: 14),
+            _sectionCard(Icons.info_outline_rounded, 'Overview', [
+              _infoRow('Grade', cert.grade),
+              _infoRow('Schedule Type', cert.scheduleType,
+                  showTopBorder: true),
+              _infoRow('Eligibility', cert.eligibility,
+                  showTopBorder: true),
+              _infoRow('Exam Format', cert.examFormat,
+                  showTopBorder: true),
+              _infoRow('Pass Criteria', cert.passCriteria,
+                  showTopBorder: true),
+              _infoRow(
+                'Validity',
+                cert.validityMonths == null
+                    ? 'Permanent'
+                    : '${cert.validityMonths} months',
+                showTopBorder: true,
+              ),
+              if (cert.relatedJobs.isNotEmpty)
+                _infoRow(
+                  'Related Jobs',
+                  cert.relatedJobs.join(', '),
+                  showTopBorder: true,
+                ),
+              if (cert.officialUrl.isNotEmpty)
+                _infoRow('Official Site', cert.officialUrl,
+                    showTopBorder: true),
+            ]),
+            // 날짜순 정렬 + 가장 가까운 첫번째 일정 강조 표시
+            if (sortedSchedules.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              _sectionCard(
+                Icons.calendar_today_rounded,
+                'Exam Schedules',
+                sortedSchedules.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final s = entry.value;
+                  final isNearest =
+                      idx == 0 && _scheduleSortAnchor(s) != null;
+                  return _buildScheduleItemCard(
+                    s,
+                    idx,
+                    isHighlightedNearest: isNearest,
+                    feeFmt: feeFmt,
+                    dateFmt: dateFmt,
+                  );
+                }).toList(),
+              ),
+            ],
+            // 하단 달력 바로 추가 버튼 (기존 북마크 버튼과 동일한 크기: full width, height 48)
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               height: 48,
-              child: ElevatedButton.icon(
-                onPressed: onRegisterToMyCerts,
-                icon: const Icon(Icons.add_rounded, color: _kIndigo, size: 20),
+              child: OutlinedButton.icon(
+                onPressed: _isBusy ? null : _openAddToCalendarSheet,
+                icon: _isAddingToCalendar
+                    ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    color: _kIndigo,
+                    strokeWidth: 2,
+                  ),
+                )
+                    : const Icon(
+                  Icons.calendar_month_outlined,
+                  color: _kIndigo,
+                  size: 20,
+                ),
                 label: const Text(
-                  'Add to My Certs',
+                  'Add to Calendar',
                   style: TextStyle(
                     color: _kIndigo,
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _kSoftLavender,
-                  elevation: 0,
-                  shadowColor: Colors.transparent,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(
+                    color: _kIndigo,
+                    width: 1.2,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
               ),
             ),
+            // 기존 북마크 토글 버튼
+            if (widget.onToggleBookmark != null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: _isBusy ? null : _handleBookmarkTap,
+                  icon: Icon(
+                    _isBookmarked
+                        ? Icons.bookmark
+                        : Icons.bookmark_border,
+                    color: _isBookmarked ? _kIndigo : _kTextPrimary,
+                    size: 20,
+                  ),
+                  label: Text(
+                    _isBookmarked
+                        ? 'Saved in Scraped'
+                        : 'Save Certification',
+                    style: TextStyle(
+                      color: _isBookmarked ? _kIndigo : _kTextPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    side: BorderSide(
+                      color: _isBookmarked ? _kIndigo : _kBorderGray,
+                      width: 1.2,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (widget.onRegisterToMyCerts != null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed:
+                  _isBusy ? null : widget.onRegisterToMyCerts,
+                  icon: const Icon(Icons.add_rounded,
+                      color: _kIndigo, size: 20),
+                  label: const Text(
+                    'Add to My Certs',
+                    style: TextStyle(
+                      color: _kIndigo,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _kSoftLavender,
+                    elevation: 0,
+                    shadowColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1718,7 +2740,11 @@ class CertificationDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _scheduleMetaRow(String label, String value) {
+  Widget _scheduleMetaRow(
+      String label,
+      String value, {
+        bool highlightValue = false,
+      }) {
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(
@@ -1726,13 +2752,17 @@ class CertificationDetailPage extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 13, color: _kTextSecondary),
+            style: TextStyle(
+              fontSize: 13,
+              color: highlightValue ? const Color(0xFF4338CA) : _kTextSecondary,
+              fontWeight: highlightValue ? FontWeight.w600 : FontWeight.normal,
+            ),
           ),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w600,
+              fontWeight: highlightValue ? FontWeight.w700 : FontWeight.w600,
               color: _kTextPrimary,
             ),
           ),
