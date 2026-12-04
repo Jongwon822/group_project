@@ -2,12 +2,51 @@ import 'dart:developer';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:group_project/data/network.dart';
 import 'user_data.dart';
-// import 'open_router.dart'; 나중에 추천 자격증 기능 추가해줘야함
+import 'dart:convert';
+import 'open_router.dart';
 
 class CertificationRecommendationService {
   // Firestore 전체 자격증 저장 문서 (certifications/all)
-  static final DocumentReference<Map<String, dynamic>> _allCertsDocRef =
-      FirebaseFirestore.instance.collection('certifications').doc('all');
+  static final CollectionReference<Map<String, dynamic>> _certsCollectionRef =
+  FirebaseFirestore.instance.collection('certifications');
+
+  static const String _legacyAllDocId = 'all';
+
+  static String? _lastPrunedSessionId;
+
+  // 자격증 ID를 Firestore 문서 ID 규칙에 맞게 안전하게 변환
+  static String _toDocId(String rawId) {
+    final sanitized = rawId.trim().replaceAll('/', '_');
+    if (sanitized.isEmpty ||
+        sanitized == '.' ||
+        sanitized == '..' ||
+        sanitized == _legacyAllDocId) {
+      return 'cert_${sanitized.hashCode.abs()}';
+    }
+    return sanitized;
+  }
+
+  // Firestore WriteBatch 상한(500건)을 넘지 않도록 450건 단위로 분할 커밋
+  static Future<void> _commitBatchOperations({
+    List<DocumentReference<Map<String, dynamic>>> deleteRefs = const [],
+    List<MapEntry<DocumentReference<Map<String, dynamic>>,Map<String, dynamic>>> docsToWrite = const [],
+  }) async {
+    const int maxBatchOps = 450;
+    final ops = <void Function(WriteBatch)>[
+      for (final ref in deleteRefs) (batch) => batch.delete(ref),
+      for (final entry in docsToWrite)
+            (batch) => batch.set(entry.key, entry.value),
+    ];
+
+    for (int i = 0; i < ops.length; i += maxBatchOps) {
+      final end = (i + maxBatchOps < ops.length) ? i + maxBatchOps : ops.length;
+      final batch = FirebaseFirestore.instance.batch();
+      for (int j = i; j < end; j++) {
+        ops[j](batch);
+      }
+      await Network.run(() => batch.commit());
+    }
+  }
 
   // Firestore에 저장된 전체 자격증 목록 불러오기
   static Future<List<Certification>> fetchAllCertificationsFromDb() async {
@@ -16,21 +55,28 @@ class CertificationRecommendationService {
     }
 
     try {
-      final doc = await Network.run(
-        () => _allCertsDocRef.get(const GetOptions(source: Source.server)),
+      final snapshot = await Network.run(
+        () => _certsCollectionRef.get(const GetOptions(source: Source.server)),
       );
 
-      final data = doc.data();
-      if (!doc.exists || data == null || data['items'] == null) {
-        return [];
-      }
+      final certs = <Certification>[];
+      for (final doc in snapshot.docs) {
+        // 기존 통합 문서('all')가 DB에 남아있더라도 무시
+        if (doc.id == _legacyAllDocId) continue;
 
-      final rawList = data['items'] as List<dynamic>;
-      return rawList
-          .whereType()
-          .map((e) => Certification.fromJson(Map<String, dynamic>.from(e)))
-          .where((cert) => cert.id.isNotEmpty)
-          .toList();
+        final data = doc.data();
+        if (data['title'] == null) continue;
+
+        try {
+          final cert = Certification.fromJson(Map<String, dynamic>.from(data));
+          if (cert.id.isNotEmpty) {
+            certs.add(cert);
+          }
+        } catch (e) {
+          log('개별 자격증 문서 파싱 건너뜀 (${doc.id}): $e');
+        }
+      }
+      return certs;
     } on FirebaseException catch (e) {
       log('Firestore 전체 자격증 조회 실패: ${e.code} / ${e.message}');
       if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
@@ -42,14 +88,40 @@ class CertificationRecommendationService {
 
   // 특정 ID의 자격증 1건 조회 (이미 불러온 목록이 있으면 cachedCerts 재사용 가능)
   static Future<Certification?> fetchCertificationById(
-    String id, {
-    List<Certification>? cachedCerts,
-  }) async {
-    final allCerts = cachedCerts ?? await fetchAllCertificationsFromDb();
-    for (final cert in allCerts) {
-      if (cert.id == id) return cert;
+      String id, {
+        List<Certification>? cachedCerts,
+      }) async {
+    if (id.trim().isEmpty) return null;
+
+    if (cachedCerts != null) {
+      for (final cert in cachedCerts) {
+        if (cert.id == id) return cert;
+      }
+      return null;
     }
-    return null;
+
+    if (!await Network.isOnline()) {
+      throw Network.offline;
+    }
+
+    try {
+      final doc = await Network.run(
+            () => _certsCollectionRef
+            .doc(_toDocId(id))
+            .get(const GetOptions(source: Source.server)),
+      );
+      final data = doc.data();
+      if (!doc.exists || data == null || data['title'] == null) {
+        return null;
+      }
+      return Certification.fromJson(Map<String, dynamic>.from(data));
+    } on FirebaseException catch (e) {
+      log('Firestore 자격증 단건 조회 실패 ($id): ${e.code} / ${e.message}');
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw Network.noResponse;
+      }
+      rethrow;
+    }
   }
 
   // 전체 자격증 목록을 Firestore에 덮어쓰기 저장
@@ -61,23 +133,43 @@ class CertificationRecommendationService {
     }
 
     // 중복 ID 제거 (뒤에 들어온 항목 우선) 및 빈 ID 제외
-    final dedupedMap = <String, Certification>{};
+    final dedupedByDocId = <String, Certification>{};
     for (final cert in certs) {
       if (cert.id.isNotEmpty) {
-        dedupedMap[cert.id] = cert;
+        dedupedByDocId[_toDocId(cert.id)] = cert;
       }
     }
-    final sanitizedList = dedupedMap.values.toList();
-
     try {
-      await Network.run(
-        () => _allCertsDocRef.set({
-          'items': sanitizedList.map((c) => c.toJson()).toList(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }),
+      final snapshot = await Network.run(
+            () => _certsCollectionRef.get(const GetOptions(source: Source.server)),
       );
-      log('Firestore certifications/all 전체 저장 완료: ${sanitizedList.length}건');
-      return sanitizedList.length;
+
+      final deleteRefs = <DocumentReference<Map<String, dynamic>>>[];
+      for (final doc in snapshot.docs) {
+        if (doc.id == _legacyAllDocId || !dedupedByDocId.containsKey(doc.id)) {
+          deleteRefs.add(doc.reference);
+        }
+      }
+
+      final docsToWrite = dedupedByDocId.entries
+          .map(
+            (entry) => MapEntry(
+          _certsCollectionRef.doc(entry.key),
+          {
+            ...entry.value.toJson(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+        ),
+      )
+          .toList();
+
+      await _commitBatchOperations(
+        deleteRefs: deleteRefs,
+        docsToWrite: docsToWrite,
+      );
+
+      log('Firestore certifications 개별 문서 전체 저장 완료: ${dedupedByDocId.length}건 (삭제: ${deleteRefs.length}건)');
+      return dedupedByDocId.length;
     } on FirebaseException catch (e) {
       log('Firestore 전체 자격증 저장 실패: ${e.code} / ${e.message}');
       if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
@@ -95,32 +187,78 @@ class CertificationRecommendationService {
       throw Network.offline;
     }
 
-    final existingCerts = await fetchAllCertificationsFromDb();
-    final certMap = <String, Certification>{
-      for (final cert in existingCerts) cert.id: cert,
-    };
-
-    int addedCount = 0;
-    int updatedCount = 0;
-
+    final dedupedTargetMap = <String, Certification>{};
     for (final cert in targetCerts) {
-      if (cert.id.isEmpty) continue;
-      if (certMap.containsKey(cert.id)) {
-        updatedCount++;
-      } else {
-        addedCount++;
+      if (cert.id.isNotEmpty) {
+        dedupedTargetMap[_toDocId(cert.id)] = cert;
       }
-      certMap[cert.id] = cert;
     }
 
-    if (addedCount == 0 && updatedCount == 0) {
-      log('추가하거나 갱신할 유효한 자격증이 없어 Firestore 쓰기를 생략합니다.');
-      return existingCerts.length;
-    }
+    try {
+      final snapshot = await Network.run(
+            () => _certsCollectionRef.get(const GetOptions(source: Source.server)),
+      );
 
-    final totalCount = await saveAllCertificationsToDb(certMap.values.toList());
-    log('자격증 DB Upsert 요약 -> 신규: $addedCount건, 갱신: $updatedCount건, 총합: $totalCount건');
-    return totalCount;
+      final existingDocIds = <String>{};
+      final deleteRefs = <DocumentReference<Map<String, dynamic>>>[];
+
+      for (final doc in snapshot.docs) {
+        if (doc.id == _legacyAllDocId) {
+          deleteRefs.add(doc.reference);
+          continue;
+        }
+        existingDocIds.add(doc.id);
+      }
+
+      if (dedupedTargetMap.isEmpty) {
+        if (deleteRefs.isNotEmpty) {
+          await _commitBatchOperations(deleteRefs: deleteRefs);
+        }
+        log('추가하거나 갱신할 유효한 자격증이 없어 Firestore 쓰기를 생략합니다.');
+        return existingDocIds.length;
+      }
+
+      int addedCount = 0;
+      int updatedCount = 0;
+      final docsToWrite = <MapEntry<DocumentReference<Map<String, dynamic>>,Map<String, dynamic>>>[];
+
+      for (final entry in dedupedTargetMap.entries) {
+        final docId = entry.key;
+        final cert = entry.value;
+
+        if (existingDocIds.contains(docId)) {
+          updatedCount++;
+        } else {
+          addedCount++;
+          existingDocIds.add(docId);
+        }
+
+        docsToWrite.add(
+          MapEntry(
+            _certsCollectionRef.doc(docId),
+            {
+              ...cert.toJson(),
+              'updatedAt': FieldValue.serverTimestamp(),
+            },
+          ),
+        );
+      }
+
+      await _commitBatchOperations(
+        deleteRefs: deleteRefs,
+        docsToWrite: docsToWrite,
+      );
+
+      final totalCount = existingDocIds.length;
+      log('자격증 DB 개별 Upsert 요약 -> 신규: $addedCount건, 갱신: $updatedCount건, 총합: $totalCount건');
+      return totalCount;
+    } on FirebaseException catch (e) {
+      log('Firestore 자격증 Upsert 실패: ${e.code} / ${e.message}');
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw Network.noResponse;
+      }
+      rethrow;
+    }
   }
 
   // 자격증 단건 추가 또는 수정 편의 함수
@@ -134,18 +272,261 @@ class CertificationRecommendationService {
       throw Network.offline;
     }
 
-    final existingCerts = await fetchAllCertificationsFromDb();
-    final filtered = existingCerts.where((c) => c.id != id).toList();
-
-    if (filtered.length == existingCerts.length) {
-      log('삭제할 자격증($id)이 DB에 존재하지 않습니다.');
+    if (id.trim().isEmpty) {
       return false;
     }
 
-    await saveAllCertificationsToDb(filtered);
-    log('자격증($id) 삭제 완료 (남은 자격증: ${filtered.length}건)');
-    return true;
+    try {
+      final docRef = _certsCollectionRef.doc(_toDocId(id));
+      final doc = await Network.run(
+            () => docRef.get(const GetOptions(source: Source.server)),
+      );
+
+      if (!doc.exists) {
+        log('삭제할 자격증($id)이 DB에 존재하지 않습니다.');
+        return false;
+      }
+
+      await Network.run(() => docRef.delete());
+      log('자격증($id) 개별 문서 삭제 완료');
+      return true;
+    } on FirebaseException catch (e) {
+      log('Firestore 자격증 삭제 실패 ($id): ${e.code} / ${e.message}');
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw Network.noResponse;
+      }
+      rethrow;
+    }
   }
+
+  // 공고 추천 기능 기반 생성 코드
+  // --- [추가] OpenRouter AI 기반 추천 자격증 선별 및 ud.certList 동기화 ---
+  // 현재 유저의 UserSettings(희망 직무/기업)와 보유 자격증(myCertList)을 기반으로
+  // AI가 적합한 자격증을 선별해 ud.certList에 저장
+  static Future<int> syncRecommendedCertifications(
+      UserData ud, {
+        bool saveToDb = true,
+        List<Certification>? cachedAllCerts,
+        bool excludeOwned = true,
+      }) async {
+    if (!await Network.isOnline()) {
+      throw Network.offline;
+    }
+
+    // 1. 전체 자격증 DB 조회
+    final allCerts = cachedAllCerts ?? await fetchAllCertificationsFromDb();
+    if (allCerts.isEmpty) {
+      log('추천 가능한 자격증이 DB에 없습니다.');
+      if (ud.certList.isNotEmpty) {
+        await saveRecommendedCertificationsForUser(
+          ud,
+          const [],
+          saveToDb: saveToDb,
+        );
+      }
+      if (ud.activeSessionId != null) {
+        _lastPrunedSessionId = ud.activeSessionId;
+      }
+      return 0;
+    }
+
+    // 2. 이미 취득해 유효한 자격증(만료되지 않은 myCertList) 파악
+    final ownedCertIds = <String>{};
+    final ownedTitlesLower = <String>{};
+    final ownedTitlesForPrompt = <String>[];
+
+    for (final myCert in ud.myCertList) {
+      if (myCert.isExpired) continue;
+      if (myCert.certId != null && myCert.certId!.trim().isNotEmpty) {
+        ownedCertIds.add(myCert.certId!.trim());
+      }
+      final title = myCert.title.trim();
+      if (title.isNotEmpty) {
+        ownedTitlesLower.add(title.toLowerCase());
+        ownedTitlesForPrompt.add(title);
+      }
+    }
+
+    final candidates = excludeOwned
+        ? allCerts.where((cert) => !_isOwnedCert(cert, ownedCertIds, ownedTitlesLower)).toList()
+        : allCerts;
+
+    if (candidates.isEmpty) {
+      log('미취득 추천 후보 자격증이 없습니다.');
+      if (ud.certList.isNotEmpty) {
+        await saveRecommendedCertificationsForUser(
+          ud,
+          const [],
+          saveToDb: saveToDb,
+        );
+      }
+      if (ud.activeSessionId != null) {
+        _lastPrunedSessionId = ud.activeSessionId;
+      }
+      return 0;
+    }
+
+    final settings = ud.userSettings;
+    final targetJobs = settings.jobs;
+    final targetCompanies = settings.companies;
+
+    // 3. OpenRouter 프롬프트 구성 (토큰 절약을 위해 핵심 필드만 전달)
+    const systemPrompt = '''
+You are a certification recommendation assistant for job seekers.
+Select the certifications that best match the user's target job roles and target companies, and return only the "id" values of those certifications as a JSON array of strings.
+Rules:
+1. Output strictly a raw JSON array in the format ["id1", "id2"].
+2. Do not include Markdown code blocks (```), greetings, or additional explanations under any circumstances.
+3. Order the IDs from most relevant to least relevant.
+4. Do not recommend certifications the user already holds unless explicitly needed.
+5. If no certifications match the criteria, return an empty array [].
+''';
+
+    final summaryList = candidates
+        .map((c) => {
+      'id': c.id,
+      'title': c.title,
+      'category': c.category,
+      'relatedJobs': c.relatedJobs,
+      'certType': c.certType,
+      'grade': c.grade,
+    })
+        .toList();
+
+    final userPrompt = '''
+[User Preferences]
+- Target Job Roles: ${targetJobs.isEmpty ? 'No restrictions (Select top 5 generally useful certifications)' : targetJobs.join(', ')}
+- Target Companies: ${targetCompanies.isEmpty ? 'Not specified' : targetCompanies.join(', ')}
+- Already Held Valid Certifications: ${ownedTitlesForPrompt.isEmpty ? 'None' : ownedTitlesForPrompt.join(', ')}
+
+[Certifications List]
+${jsonEncode(summaryList)}
+''';
+
+    // 4. OpenRouter 호출 및 ID 배열 파싱
+    final aiResponse = await OpenRouterService.sendPrompt(
+      prompt: userPrompt,
+      systemPrompt: systemPrompt,
+    );
+
+    final selectedIds = _parseIdList(aiResponse);
+
+    // 5. 선택된 ID로 새 추천 목록 구성 (중복 제거 및 유효성 검증)
+    final certMap = {for (final cert in candidates) cert.id: cert};
+    final addedIds = <String>{};
+    final newRecommended = <Certification>[];
+
+    for (final id in selectedIds) {
+      if (addedIds.add(id) && certMap.containsKey(id)) {
+        newRecommended.add(certMap[id]!);
+      }
+    }
+
+    // 6. 기존 유저 추천 자격증에 덮어쓰기 (저장 실패 시 롤백 포함)
+    await saveRecommendedCertificationsForUser(
+      ud,
+      newRecommended,
+      saveToDb: saveToDb,
+    );
+
+    // 최신 DB 기준으로 재추천 완료했으므로 현재 세션 정리 완료 표시
+    if (ud.activeSessionId != null) {
+      _lastPrunedSessionId = ud.activeSessionId;
+    }
+
+    log('OpenRouter 추천 자격증 동기화 완료: ${newRecommended.length}건');
+    return newRecommended.length;
+  }
+
+  // [추가] 보유 자격증(certId 또는 자격증명/별칭) 일치 여부 확인
+  static bool _isOwnedCert(
+      Certification cert,
+      Set<String> ownedCertIds,
+      Set<String> ownedTitlesLower,
+      ) {
+    if (ownedCertIds.contains(cert.id)) return true;
+    if (ownedTitlesLower.contains(cert.title.trim().toLowerCase())) return true;
+    for (final alias in cert.aliases) {
+      if (ownedTitlesLower.contains(alias.trim().toLowerCase())) return true;
+    }
+    return false;
+  }
+
+  // [추가] LLM 응답 앞뒤에 마크다운이나 설명이 붙어도 안전하게 JSON 문자열 배열만 추출
+  static List<String> _parseIdList(String rawResponse) {
+    try {
+      final start = rawResponse.indexOf('[');
+      final end = rawResponse.lastIndexOf(']');
+      if (start == -1 || end == -1 || end <= start) return [];
+
+      final jsonSlice = rawResponse.substring(start, end + 1);
+      final List<dynamic> list = jsonDecode(jsonSlice);
+      return list.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+    } catch (e) {
+      log('AI 응답 자격증 ID 파싱 실패: $e / 원본: $rawResponse');
+      return [];
+    }
+  }
+
+  // [추가] 로그인/진입 시 ud.certList가 전체 자격증 DB에 살아있는지 확인하고,
+  // 삭제된 항목 제거 + 남은 항목은 최신 일정/정보로 동기화
+  static Future<int> pruneStaleRecommendedCertifications(
+      UserData ud, {
+        List<Certification>? cachedAllCerts,
+        bool skipIfPrunedForSession = false,
+      }) async {
+    if (skipIfPrunedForSession &&
+        ud.activeSessionId != null &&
+        _lastPrunedSessionId == ud.activeSessionId) {
+      return 0;
+    }
+
+    if (ud.certList.isEmpty) {
+      if (ud.activeSessionId != null) {
+        _lastPrunedSessionId = ud.activeSessionId;
+      }
+      return 0;
+    }
+
+    if (cachedAllCerts == null && !await Network.isOnline()) {
+      return 0;
+    }
+
+    final allCerts = cachedAllCerts ?? await fetchAllCertificationsFromDb();
+    final activeCertMap = <String, Certification>{
+      for (final cert in allCerts)
+        if (cert.id.isNotEmpty) cert.id: cert,
+    };
+
+    final prevCount = ud.certList.length;
+    final aliveRecommended = <Certification>[];
+
+    for (final cert in ud.certList) {
+      final latest = activeCertMap[cert.id];
+      if (latest != null) {
+        // 전체 DB의 최신 자격증 정보(시험 일정 등)로 갱신 유지
+        aliveRecommended.add(latest);
+      }
+    }
+
+    final removedCount = prevCount - aliveRecommended.length;
+    ud.certList = aliveRecommended;
+
+    if (removedCount > 0) {
+      final saved = await UserManager.save(ud);
+      if (!saved) {
+        log('사라진 추천 자격증 정리 결과 Firestore 저장 실패 (로컬 목록만 반영)');
+        return removedCount;
+      }
+      log('사라진 추천 자격증 $removedCount건 제거 완료 (남은 추천: ${aliveRecommended.length}건)');
+    }
+
+    if (ud.activeSessionId != null) {
+      _lastPrunedSessionId = ud.activeSessionId;
+    }
+    return removedCount;
+  }
+  // --- [추가 끝] ---
 
   // 개별 유저의 추천 자격증(ud.certList) 저장 (실패 시 로컬 상태 롤백)
   static Future<int> saveRecommendedCertificationsForUser(
@@ -251,8 +632,10 @@ class CertificationRecommendationService {
     return UserManager.fetchUser(userId);
   }
 
-  /// [테스트/초기 세팅용] 기존 DB에 없는 샘플 자격증만 추가
-  static Future<int> seedInitialCertificationsToDb() async {
+  /// [테스트/초기 세팅용] 기존 DB에 없는 샘플 자격증만 추가 / true면 덮어쓰기
+  static Future<int> seedInitialCertificationsToDb({
+    bool overwriteExisting = false,
+  }) async {
     if (!await Network.isOnline()) {
       throw Network.offline;
     }
@@ -368,19 +751,58 @@ class CertificationRecommendationService {
       ),
     ];
 
-    final existingCerts = await fetchAllCertificationsFromDb();
-    final existingIds = existingCerts.map((c) => c.id).toSet();
+    try {
+      final snapshot = await Network.run(
+            () => _certsCollectionRef.get(const GetOptions(source: Source.server)),
+      );
 
-    final certsToAdd =
-        sampleCerts.where((c) => !existingIds.contains(c.id)).toList();
+      final existingDocIds = <String>{};
+      final deleteRefs = <DocumentReference<Map<String, dynamic>>>[];
 
-    if (certsToAdd.isEmpty) {
-      log('추가할 신규 샘플 자격증이 없습니다. (기존 ${existingCerts.length}건 유지)');
-      return 0;
+      for (final doc in snapshot.docs) {
+        if (doc.id == _legacyAllDocId) {
+          deleteRefs.add(doc.reference);
+          continue;
+        }
+        existingDocIds.add(doc.id);
+      }
+
+      final certsToWrite = overwriteExisting
+          ? sampleCerts
+          : sampleCerts
+          .where((c) => !existingDocIds.contains(_toDocId(c.id)))
+          .toList();
+
+      if (certsToWrite.isEmpty && deleteRefs.isEmpty) {
+        log('추가할 신규 샘플 자격증이 없습니다. (기존 ${existingDocIds.length}건 유지)');
+        return 0;
+      }
+
+      final docsToWrite = certsToWrite
+          .map(
+            (cert) => MapEntry(
+          _certsCollectionRef.doc(_toDocId(cert.id)),
+          {
+            ...cert.toJson(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+        ),
+      )
+          .toList();
+
+      await _commitBatchOperations(
+        deleteRefs: deleteRefs,
+        docsToWrite: docsToWrite,
+      );
+
+      log('샘플 자격증 ${certsToWrite.length}건 개별 문서 저장 완료 (overwrite=$overwriteExisting)');
+      return certsToWrite.length;
+    } on FirebaseException catch (e) {
+      log('Firestore 샘플 자격증 저장 실패: ${e.code} / ${e.message}');
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw Network.noResponse;
+      }
+      rethrow;
     }
-
-    await saveAllCertificationsToDb([...existingCerts, ...certsToAdd]);
-    log('샘플 자격증 ${certsToAdd.length}건 추가 완료');
-    return certsToAdd.length;
   }
 }

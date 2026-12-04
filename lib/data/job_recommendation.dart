@@ -24,6 +24,17 @@ class _RawJobPosting {
   final String employmentType;
   final String workLocation;
 
+  final String description;
+  final List<String> benefits;
+  final List<String> techStack;
+  final List<String> hiringProcess;
+  final String workHours;
+  final String recruitmentCount;
+  final String applyMethod;
+  final String contactInfo;
+  final String companyOverview;
+  final String applyUrl;
+
   _RawJobPosting({
     required this.id,
     required this.company,
@@ -36,11 +47,52 @@ class _RawJobPosting {
     required this.education,
     required this.employmentType,
     required this.workLocation,
+    this.description = '',
+    this.benefits = const [],
+    this.techStack = const [],
+    this.hiringProcess = const [],
+    this.workHours = '',
+    this.recruitmentCount = '',
+    this.applyMethod = '',
+    this.contactInfo = '',
+    this.companyOverview = '',
+    this.applyUrl = '',
   });
 
   // 서울 열린데이터광장(GetJobInfo) 응답 매핑
   factory _RawJobPosting.fromSeoulJson(Map<String, dynamic> json) {
     final now = DateTime.now();
+
+    // --- [추가] 서울시 API의 상세 필드(근무시간, 복리후생, 전형절차, 문의처 등) 파싱 ---
+    final workTimeParts = <String>[
+      if ((json['WORK_TIME_NM']?.toString().trim() ?? '').isNotEmpty)
+        json['WORK_TIME_NM'].toString().trim(),
+      if ((json['WORK_TM_NM']?.toString().trim() ?? '').isNotEmpty)
+        json['WORK_TM_NM'].toString().trim(),
+      if ((json['HOLIDAY_NM']?.toString().trim() ?? '').isNotEmpty)
+        json['HOLIDAY_NM'].toString().trim(),
+    ];
+
+    final benefitsList = <String>[
+      ..._splitTokens(json['JO_FEINSR_SBSCRB_NM']?.toString()),
+      if ((json['RET_GRANTS_NM']?.toString().trim() ?? '').isNotEmpty)
+        '퇴직금: ${json['RET_GRANTS_NM'].toString().trim()}',
+      if ((json['SUBWAY_NM']?.toString().trim() ?? '').isNotEmpty)
+        '인근 지하철: ${json['SUBWAY_NM'].toString().trim()}',
+    ];
+
+    final contactParts = <String>[
+      if ((json['MNGR_INSTT_NM']?.toString().trim() ?? '').isNotEmpty)
+        json['MNGR_INSTT_NM'].toString().trim(),
+      if ((json['MNGR_NM']?.toString().trim() ?? '').isNotEmpty)
+        json['MNGR_NM'].toString().trim(),
+      if ((json['MNGR_PHON_NO']?.toString().trim() ?? '').isNotEmpty)
+        json['MNGR_PHON_NO'].toString().trim(),
+    ];
+
+    final rawCount = json['RCRIT_NMPR_CO']?.toString().trim() ?? '';
+    final recruitmentCount = rawCount.isNotEmpty ? '$rawCount명' : '';
+
     return _RawJobPosting(
       id: json['JO_REQST_NO']?.toString() ?? '',
       company: json['CMPNY_NM']?.toString() ?? 'Unknown Company',
@@ -70,12 +122,34 @@ class _RawJobPosting {
       workLocation: json['WORK_PARAR_BASS_ADRES_CN']?.toString() ??
           json['BASS_ADRES_CN']?.toString() ??
           'Not specified',
+
+      description: _cleanText(json['DTY_CN']?.toString()),
+      benefits: benefitsList,
+      hiringProcess: _splitTokens(json['MODEL_MTH_NM']?.toString()),
+      workHours: workTimeParts.join(' · '),
+      recruitmentCount: recruitmentCount,
+      applyMethod: _cleanText(
+        json['RCEPT_MTH_NM']?.toString() ??
+            json['RCEPT_MTH_IEM_NM']?.toString(),
+      ),
+      contactInfo: contactParts.join(' / '),
+      companyOverview: _cleanText(json['BSNS_SUMRY_CN']?.toString()),
     );
   }
 
   // 서울시 오류 시 대체용 api
   factory _RawJobPosting.fromRemotiveJson(Map<String, dynamic> json) {
     final now = DateTime.now();
+
+    // Remotive API의 HTML 설명, 태그, 원문 URL 파싱
+    final tags = json['tags'] is List
+        ? (json['tags'] as List)
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : const <String>[];
+    final cleanDescription = _stripHtml(json['description']?.toString());
+
     return _RawJobPosting(
       id: 'remotive_${json['id'] ?? now.millisecondsSinceEpoch}',
       company: json['company_name']?.toString() ?? 'Unknown Company',
@@ -90,6 +164,10 @@ class _RawJobPosting {
       employmentType: json['job_type']?.toString() ?? 'Not specified',
       workLocation:
           'Remote (${json['candidate_required_location']?.toString() ?? 'worldwide'})',
+      description: cleanDescription,
+      techStack: tags,
+      applyMethod: 'Online Application (Official Posting Link)',
+      applyUrl: json['url']?.toString().trim() ?? '',
     );
   }
 
@@ -117,6 +195,16 @@ class _RawJobPosting {
       education: education,
       employmentType: employmentType,
       workLocation: workLocation,
+      description: description,
+      benefits: benefits,
+      techStack: techStack,
+      hiringProcess: hiringProcess,
+      workHours: workHours,
+      recruitmentCount: recruitmentCount,
+      applyMethod: applyMethod,
+      contactInfo: contactInfo,
+      companyOverview: companyOverview,
+      applyUrl: applyUrl,
     );
   }
 
@@ -128,6 +216,42 @@ class _RawJobPosting {
     }
     return fallback;
   }
+
+  static String _cleanText(String? raw) {
+    if (raw == null) return '';
+    return raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  static List<String> _splitTokens(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const [];
+    return raw
+        .split(RegExp(r'[,/·|]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  static String _stripHtml(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    final withoutTags = raw
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'</p>|</li>|</div>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"');
+    final normalized = withoutTags
+        .replaceAll(RegExp(r'[ \t]+'), ' ')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
+    // 지나치게 긴 원문은 문서 용량 보호를 위해 길이 제한
+    if (normalized.length > 1500) {
+      return '${normalized.substring(0, 1500)}...';
+    }
+    return normalized;
+  }
 }
 
 class JobRecommendationService {
@@ -135,9 +259,48 @@ class JobRecommendationService {
   static String get _seoulApiKey => dotenv.env['SEOUL_API_KEY'] ?? '';
   static const String _serviceName = 'GetJobInfo';
 
-  // Firestore 전체 공고 저장 문서 (announcements/all)
-  static final DocumentReference<Map<String, dynamic>> _allJobsDocRef =
-      FirebaseFirestore.instance.collection('announcements').doc('all');
+  // Firestore 전체 공고 개별 저장 문서
+  static final CollectionReference<Map<String, dynamic>> _jobsCollectionRef =
+      FirebaseFirestore.instance.collection('announcements');
+
+  static const String _legacyAllDocId = 'all';
+
+  // 공고 ID를 Firestore 문서 ID 규칙에 맞게 안전하게 변환
+  static String _toDocId(String rawId) {
+    final sanitized = rawId.trim().replaceAll('/', '_');
+    if (sanitized.isEmpty ||
+        sanitized == '.' ||
+        sanitized == '..' ||
+        sanitized == _legacyAllDocId) {
+      return 'job_${sanitized.hashCode.abs()}';
+    }
+    return sanitized;
+  }
+
+  // [추가] Firestore WriteBatch 상한(500건)을 넘지 않도록 450건 단위로 분할 커밋
+  static Future<void> _commitBatchOperations({
+    List<DocumentReference<Map<String, dynamic>>> deleteRefs = const [],
+    List<
+            MapEntry<DocumentReference<Map<String, dynamic>>,
+                Map<String, dynamic>>>
+        docsToWrite = const [],
+  }) async {
+    const int maxBatchOps = 450;
+    final ops = <void Function(WriteBatch)>[
+      for (final ref in deleteRefs) (batch) => batch.delete(ref),
+      for (final entry in docsToWrite)
+        (batch) => batch.set(entry.key, entry.value),
+    ];
+
+    for (int i = 0; i < ops.length; i += maxBatchOps) {
+      final end = (i + maxBatchOps < ops.length) ? i + maxBatchOps : ops.length;
+      final batch = FirebaseFirestore.instance.batch();
+      for (int j = i; j < end; j++) {
+        ops[j](batch);
+      }
+      await Network.run(() => batch.commit());
+    }
+  }
 
   // 마감 공고 판단
   static bool _isExpired(DateTime endPeriod, {DateTime? referenceDate}) {
@@ -158,57 +321,88 @@ class JobRecommendationService {
     final fetchedJobs = rawJobs.map((j) => j.toAnnouncement()).toList();
     log('수집된 최신 공고 수: ${fetchedJobs.length}건');
 
-    // 기존 DB 공고 불러오기 (없으면 빈 리스트)
-    List<Announcement> existingJobs;
+    final now = DateTime.now();
+    final deleteRefs = <DocumentReference<Map<String, dynamic>>>[];
+    final docsToWrite = <MapEntry<DocumentReference<Map<String, dynamic>>,
+        Map<String, dynamic>>>[];
+    final activeIds = <String>{};
+
+    int initialCount = 0;
+    int removedCount = 0;
+
+    // 마감된 문서와 구버전('all') 문서 삭제 대상 수집
     try {
-      existingJobs = await fetchAllJobsFromDb();
+      final snapshot = await Network.run(
+            () => _jobsCollectionRef.get(const GetOptions(source: Source.server)),
+      );
+
+      for (final doc in snapshot.docs) {
+        // 기존 단일 통합 문서(announcements/all)가 남아있으면 함께 제거
+        if (doc.id == _legacyAllDocId) {
+          deleteRefs.add(doc.reference);
+          continue;
+        }
+
+        final data = doc.data();
+        if (data['title'] == null) {
+          deleteRefs.add(doc.reference);
+          continue;
+        }
+
+        try {
+          final anc = Announcement.fromJson(Map<String, dynamic>.from(data));
+          initialCount++;
+
+          if (_isExpired(anc.endPeriod, referenceDate: now)) {
+            deleteRefs.add(doc.reference);
+            removedCount++;
+          } else if (anc.id.isNotEmpty) {
+            activeIds.add(anc.id);
+          }
+        } catch (e) {
+          log('기존 공고 문서 파싱 실패로 정리 대상 포함 (${doc.id}):$e');
+          deleteRefs.add(doc.reference);
+        }
+      }
     } catch (e) {
       log('기존 DB 공고 조회 실패로 빈 목록 기준 진행: $e');
-      existingJobs = [];
     }
 
-    final now = DateTime.now();
-    final initialCount = existingJobs.length;
-
-    // 기존 공고 중 이미 마감된 공고만 제거
-    final activeJobs = existingJobs
-        .where((anc) => !_isExpired(anc.endPeriod, referenceDate: now))
-        .toList();
-    final removedCount = initialCount - activeJobs.length;
-
-    // 남은 공고에 없는 신규 공고만 추가
-    final existingIds = activeJobs.map((anc) => anc.id).toSet();
+    // 남은 활성 공고에 없는 신규 공고만 개별 문서 생성 대상에 추가
     int addedCount = 0;
-
     for (final job in fetchedJobs) {
       if (job.id.isNotEmpty &&
-          !existingIds.contains(job.id) &&
+          !activeIds.contains(job.id) &&
           !_isExpired(job.endPeriod, referenceDate: now)) {
-        activeJobs.add(job);
-        existingIds.add(job.id);
+        final docRef = _jobsCollectionRef.doc(_toDocId(job.id));
+        docsToWrite.add(
+          MapEntry(docRef, {
+            ...job.toJson(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          }),
+        );
+        activeIds.add(job.id);
         addedCount++;
       }
     }
 
-    log('DB 공고 갱신 요약 -> 기존: $initialCount건, 마감 삭제: $removedCount건, 신규 추가: $addedCount건, 최종: ${activeJobs.length}건');
+    log('DB 공고 개별 갱신 요약 -> 기존: $initialCount건, 마감 삭제: $removedCount건, 신규 추가: $addedCount건, 최종: ${activeIds.length}건');
 
-    // 변화가 있을 때만 Firestore 갱신
-    if (removedCount == 0 && addedCount == 0 && existingJobs.isNotEmpty) {
+    // 삭제/추가할 변경 사항이 없을 때만 Firestore 쓰기 생략
+    if (deleteRefs.isEmpty && docsToWrite.isEmpty) {
       log('변경된 공고가 없어 Firestore 쓰기를 생략합니다.');
-      return activeJobs.length;
+      return activeIds.length;
     }
 
     try {
-      await Network.run(
-        () => _allJobsDocRef.set({
-          'items': activeJobs.map((a) => a.toJson()).toList(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }),
+      await _commitBatchOperations(
+        deleteRefs: deleteRefs,
+        docsToWrite: docsToWrite,
       );
-      log('Firestore announcements/all 증분 갱신 완료: ${activeJobs.length}건');
-      return activeJobs.length;
+      log('Firestore announcements 개별 문서 증분 갱신 완료: ${activeIds.length}건');
+      return activeIds.length;
     } on FirebaseException catch (e) {
-      log('Firestore 전체 공고 갱신 실패: ${e.code} / ${e.message}');
+      log('Firestore 전체 공고 개별 갱신 실패: ${e.code} /${e.message}');
       if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
         throw Network.noResponse;
       }
@@ -217,22 +411,28 @@ class JobRecommendationService {
   }
 
   // Firestore에 저장된 전체 공고 리스트 조회
+  // announcements 컬렉션의 모든 개별 문서를 읽어 List<Announcement>로 반환
   static Future<List<Announcement>> fetchAllJobsFromDb() async {
     try {
-      final doc = await Network.run(
-        () => _allJobsDocRef.get(const GetOptions(source: Source.server)),
+      final snapshot = await Network.run(
+        () => _jobsCollectionRef.get(const GetOptions(source: Source.server)),
       );
 
-      final data = doc.data();
-      if (!doc.exists || data == null || data['items'] == null) {
-        return [];
-      }
+      final jobs = <Announcement>[];
+      for (final doc in snapshot.docs) {
+        // 기존 단일 통합 문서('all')가 아직 DB에 남아있더라도 무시
+        if (doc.id == _legacyAllDocId) continue;
 
-      final rawList = data['items'] as List<dynamic>;
-      return rawList
-          .whereType()
-          .map((e) => Announcement.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+        final data = doc.data();
+        if (data['title'] == null) continue;
+
+        try {
+          jobs.add(Announcement.fromJson(Map<String, dynamic>.from(data)));
+        } catch (e) {
+          log('개별 공고 문서 파싱 건너뜀 (${doc.id}):$e');
+        }
+      }
+      return jobs;
     } on FirebaseException catch (e) {
       log('Firestore 전체 공고 조회 실패: ${e.code} /${e.message}');
       if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
@@ -241,6 +441,32 @@ class JobRecommendationService {
       rethrow;
     }
   }
+
+  // 개별 문서 분리 구조의 장점을 살린 공고 단건 조회 메서드
+  static Future<Announcement?> fetchJobByIdFromDb(String id) async {
+    if (id.trim().isEmpty) return null;
+    try {
+      final doc = await Network.run(
+            () => _jobsCollectionRef
+            .doc(_toDocId(id))
+            .get(const GetOptions(source: Source.server)),
+      );
+      final data = doc.data();
+      if (!doc.exists || data == null || data['title'] == null) {
+        return null;
+      }
+      return Announcement.fromJson(Map<String, dynamic>.from(data));
+    } on FirebaseException catch (e) {
+      log('Firestore 공고 단건 조회 실패 ($id): ${e.code} /${e.message}');
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw Network.noResponse;
+      }
+      rethrow;
+    }
+  }
+
+
+
 
   // 서울시 공공 api key로 채용정보 불러오기
   static Future<List<_RawJobPosting>> _fetchPublicJobs({int count = 20}) async {
@@ -509,7 +735,7 @@ ${jsonEncode(summaryList)}
   }
 
   /// [임시 테스트용] 기존 DB 목록에 없는 더미 공고만 추가
-  static Future<int> seedMockJobsToDb() async {
+  static Future<int> seedMockJobsToDb({bool overwriteExisting = false}) async {
     if (!await Network.isOnline()) {
       throw Network.offline;
     }
@@ -529,6 +755,43 @@ ${jsonEncode(summaryList)}
         education: "Bachelor's degree or higher",
         employmentType: 'Full-time',
         workLocation: 'Gangnam-gu, Seoul',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Drive user acquisition and ROAS optimization across paid digital channels for NextLab’s B2C SaaS products.',
+        responsibilities: const [
+          'Plan, execute, and optimize Meta, Google Ads, and Naver SA campaigns',
+          'Analyze funnel conversion metrics and run A/B tests on creatives and landing pages',
+          'Prepare weekly KPI dashboards and growth reports',
+        ],
+        requirements: const [
+          'Strong analytical skills with Excel/Google Sheets or GA4',
+          'Understanding of digital marketing funnels and attribution models',
+        ],
+        preferredQualifications: const [
+          'Experience with SQL, Looker Studio, or Amplitude',
+          'Hands-on paid acquisition experience in IT/SaaS startups',
+        ],
+        benefits: const [
+          'Flexible working hours (Core time 10:00~16:00)',
+          'Monthly education & book allowance',
+          'Lunch support & unlimited snacks',
+        ],
+        techStack: const ['GA4', 'Meta Ads', 'Google Ads', 'Amplitude', 'SQL'],
+        hiringProcess: const [
+          'Document Review',
+          '1st Practical Interview',
+          'Culture Fit Interview',
+          'Final Offer',
+        ],
+        workHours: 'Mon-Fri 09:30 ~ 18:30 (Flexible)',
+        recruitmentCount: '2 positions',
+        applyMethod: 'Online application via NextLab Careers',
+        contactInfo: 'NextLab Recruiting Team (recruit@nextlab.example)',
+        companyOverview:
+            'Data-driven consumer SaaS startup building productivity and learning platforms.',
+        applyUrl:
+            '[https://careers.nextlab.example/jobs/mock_001](https://careers.nextlab.example/jobs/mock_001)',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_002',
@@ -543,6 +806,36 @@ ${jsonEncode(summaryList)}
         education: 'No education required',
         employmentType: 'Full-time',
         workLocation: 'Remote',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Produce educational and tech-focused YouTube videos covering digital marketing tools and creator workflows.',
+        responsibilities: const [
+          'Script, film, and edit 2~3 long-form YouTube videos per week',
+          'Optimize video thumbnails, titles, and retention metrics',
+        ],
+        requirements: const [
+          'Portfolio demonstrating video storytelling and editing quality',
+          'Comfortable presenting in English on camera or voiceover',
+        ],
+        preferredQualifications: const [
+          'Experience growing a YouTube channel or tech blog',
+        ],
+        benefits: const [
+          '100% Remote work',
+          'Equipment & software license support',
+        ],
+        techStack: const ['Premiere Pro', 'After Effects', 'YouTube Studio'],
+        hiringProcess: const [
+          'Portfolio Review',
+          'Video Assignment',
+          'Interview'
+        ],
+        workHours: 'Flexible remote schedule',
+        recruitmentCount: '1 position',
+        applyMethod: 'Online portfolio submission',
+        applyUrl:
+            '[https://meticsmedia.example/careers/mock_002](https://meticsmedia.example/careers/mock_002)',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_003',
@@ -557,6 +850,25 @@ ${jsonEncode(summaryList)}
         education: 'No education required',
         employmentType: 'Full-time',
         workLocation: 'Remote',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Manage SEO and paid search strategies for global e-commerce clients in a fully remote agency environment.',
+        responsibilities: const [
+          'Conduct keyword research, on-page SEO audits, and content briefs',
+          'Collaborate with account strategists to hit client traffic targets',
+        ],
+        requirements: const [
+          'Strong written communication skills',
+          'Basic familiarity with SEO fundamentals and analytics',
+        ],
+        benefits: const ['100% Remote', 'Paid time off', 'Performance bonuses'],
+        techStack: const ['SEO', 'Google Search Console', 'SEMrush', 'Shopify'],
+        hiringProcess: const ['Application', 'Skills Test', 'Interview'],
+        workHours: 'Mon-Fri (Full-time Remote)',
+        applyMethod: 'Online skills assessment & application',
+        applyUrl:
+            '[https://coalitiontechnologies.example/jobs/mock_003](https://coalitiontechnologies.example/jobs/mock_003)',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_004',
@@ -571,6 +883,41 @@ ${jsonEncode(summaryList)}
         education: 'No education required',
         employmentType: 'Full-time',
         workLocation: 'Gangnam-gu, Seoul',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Own end-to-end product hypotheses, rapid experimentation, and user experience innovation across Toss financial services.',
+        responsibilities: const [
+          'Define product metrics and prioritize roadmap initiatives with engineers and designers',
+          'Design rapid experiments and validate user value through quantitative & qualitative data',
+          'Lead cross-functional product squads from discovery to launch',
+        ],
+        requirements: const [
+          'Proven ability to break down ambiguous customer problems into actionable specs',
+          'Data-driven decision-making using SQL or product analytics tools',
+        ],
+        preferredQualifications: const [
+          'Experience launching high-traffic B2C mobile products',
+          'Understanding of fintech regulations or payment ecosystems',
+        ],
+        benefits: const [
+          'Unlimited annual leave & Friday Early-Off',
+          'Comprehensive health checkup & family insurance',
+          'Free meals, coffee bar, and latest workstation provided',
+        ],
+        techStack: const ['SQL', 'Figma', 'Amplitude', 'A/B Testing'],
+        hiringProcess: const [
+          'Document Review',
+          '1st Job Interview',
+          '2nd Culture Fit Interview',
+          'Reference Check & Offer',
+        ],
+        workHours: 'Autonomous working hours',
+        recruitmentCount: '0 positions',
+        applyMethod: 'Toss Careers official portal',
+        companyOverview:
+            'Leading South Korean fintech platform innovating personal finance and banking.',
+        applyUrl: '[https://toss.im/career](https://toss.im/career)',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_005',
@@ -585,6 +932,38 @@ ${jsonEncode(summaryList)}
         education: "4-year Bachelor's degree or higher",
         employmentType: 'Full-time',
         workLocation: 'Jung-gu, Seoul',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Expand K-Food brand presence in global retail channels through integrated brand campaigns and buyer partnerships.',
+        responsibilities: const [
+          'Assist brand positioning, packaging localization, and campaign execution',
+          'Analyze regional market trends and retail channel sell-through data',
+        ],
+        requirements: const [
+          'Bachelor’s degree expected or completed',
+          'Business-level English proficiency',
+        ],
+        preferredQualifications: const [
+          'Second foreign language (Japanese, Chinese, or Spanish)',
+          'FMCG or global commerce internship experience',
+        ],
+        benefits: const [
+          'CJ Group employee discounts (40%)',
+          'Bi-weekly Friday half-day (B.I.Day)',
+          'Global mobility & welfare points',
+        ],
+        hiringProcess: const [
+          'Application',
+          'CJ CAT Test',
+          '1st Interview',
+          'Executive Interview',
+        ],
+        workHours: 'Mon-Fri 08:30 ~ 17:30',
+        recruitmentCount: '00 positions',
+        applyMethod: 'CJ Careers Website',
+        companyOverview:
+            'Global food and bio conglomerate leading K-Food innovation worldwide.',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_006',
@@ -595,7 +974,7 @@ ${jsonEncode(summaryList)}
         company: 'Kakao',
         jobCategory: 'HR / Recruiting',
         career: '2+ years',
-        // Default values test (salary, education, employmentType, workLocation omitted)
+        // Default values test (salary, education, employmentType, workLocation & extended details omitted)
       ),
       Announcement(
         id: 'mock_007',
@@ -610,6 +989,35 @@ ${jsonEncode(summaryList)}
         education: 'No education required',
         employmentType: 'Full-time',
         workLocation: 'Seongdong-gu, Seoul',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Design intuitive fashion discovery, recommendation, and checkout experiences for millions of Musinsa shoppers.',
+        responsibilities: const [
+          'Design end-to-end user flows, wireframes, and high-fidelity UI in Figma',
+          'Maintain and evolve the Musinsa Design System across iOS, Android, and Web',
+        ],
+        requirements: const [
+          '1+ year of mobile/web product design experience',
+          'Portfolio showing problem definition, iteration, and measurable outcomes',
+        ],
+        preferredQualifications: const [
+          'Experience in e-commerce or fashion platforms',
+          'Prototyping skills with Framer or ProtoPie',
+        ],
+        benefits: const [
+          'Musinsa store shopping credits',
+          'Hybrid work policy & flexible commuting',
+        ],
+        techStack: const ['Figma', 'ProtoPie', 'Design System', 'UX Research'],
+        hiringProcess: const [
+          'Portfolio Screening',
+          '1st Design Interview',
+          '2nd Final Interview',
+        ],
+        workHours: 'Mon-Fri 10:00 ~ 19:00',
+        recruitmentCount: '2 positions',
+        applyMethod: 'Musinsa Careers Portal',
+        // --- [추가 끝] ---
       ),
 
       // --- Engineering / Dev / AI / Data ---
@@ -626,6 +1034,50 @@ ${jsonEncode(summaryList)}
         education: "Bachelor's degree or higher",
         employmentType: 'Full-time',
         workLocation: 'Bundang-gu, Seongnam-si, Gyeonggi-do',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Research, train, and deploy large-scale recommendation and foundation models powering NAVER Search and HyperCLOVA X.',
+        responsibilities: const [
+          'Develop and optimize deep learning models for search ranking and NLP',
+          'Build scalable training and low-latency inference pipelines on GPU clusters',
+          'Collaborate with product engineers to deploy models into live services',
+        ],
+        requirements: const [
+          'Strong proficiency in Python and PyTorch (or TensorFlow)',
+          'Solid fundamentals in machine learning, linear algebra, and algorithms',
+        ],
+        preferredQualifications: const [
+          'Publications at top-tier AI conferences (NeurIPS, ICML, CVPR, ACL)',
+          'Experience with CUDA optimization, distributed training, or Kaggle competitions',
+        ],
+        benefits: const [
+          'Connected Work (Hybrid / Remote options)',
+          'NAVER 1784 campus cafeteria, fitness center, and clinic',
+          'Annual welfare points & sabbatical leave',
+        ],
+        techStack: const [
+          'Python',
+          'PyTorch',
+          'CUDA',
+          'C++',
+          'Linux',
+          'Docker'
+        ],
+        hiringProcess: const [
+          'Document Review',
+          'Online Coding Test',
+          '1st Technical Interview',
+          '2nd Executive Interview',
+        ],
+        workHours: 'Flexible autonomous work',
+        recruitmentCount: '00 positions',
+        applyMethod: 'NAVER Careers Online Application',
+        contactInfo: 'NAVER Talent Acquisition (recruit@navercorp.example)',
+        companyOverview:
+            'South Korea’s leading technology platform advancing AI, Search, Cloud, and Robotics.',
+        applyUrl:
+            '[https://recruit.navercorp.com](https://recruit.navercorp.com)',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_009',
@@ -641,6 +1093,37 @@ ${jsonEncode(summaryList)}
         education: "Bachelor's degree or higher",
         employmentType: 'Full-time',
         workLocation: 'Hwaseong-si, Gyeonggi-do',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Design next-generation SoC firmware, RTOS drivers, and hardware-accelerated computing modules for DS Division.',
+        responsibilities: const [
+          'Develop and verify low-level C/C++ firmware and device drivers',
+          'Optimize power, performance, and memory efficiency on ARM/RISC-V architectures',
+        ],
+        requirements: const [
+          'Degree in Electrical Engineering, Computer Science, or related field',
+          'Strong understanding of Computer Architecture, OS, and C/C++',
+        ],
+        preferredQualifications: const [
+          'Experience with FPGA/Verilog, RTOS, or Linux Kernel',
+        ],
+        benefits: const [
+          'OPI / TAI performance incentives',
+          'Shuttle buses, on-site meals, and housing support',
+        ],
+        techStack: const ['C', 'C++', 'RTOS', 'ARM', 'Linux Kernel'],
+        hiringProcess: const [
+          'Application',
+          'SW Competency Test / GSAT',
+          'Comprehensive Interview',
+          'Health Check',
+        ],
+        workHours: 'Mon-Fri (Flexible monthly hours)',
+        recruitmentCount: '00 positions',
+        applyMethod: 'Samsung Careers Portal',
+        companyOverview:
+            'Global leader in semiconductor memory, foundry, and System LSI solutions.',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_010',
@@ -655,6 +1138,41 @@ ${jsonEncode(summaryList)}
         education: 'No education required',
         employmentType: 'Full-time',
         workLocation: 'Songpa-gu, Seoul',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Build high-reliability, smooth mobile features for Baemin merchant and delivery partner applications using Flutter and Kotlin.',
+        responsibilities: const [
+          'Develop cross-platform UI and state management architecture in Flutter',
+          'Improve app startup performance, frame stability, and crash-free rates',
+          'Write unit/widget tests and participate in peer code reviews',
+        ],
+        requirements: const [
+          'Experience building and deploying apps with Flutter (Dart) or Android (Kotlin)',
+          'Understanding of REST APIs, asynchronous programming, and local storage',
+        ],
+        preferredQualifications: const [
+          'Experience with Firebase, Riverpod/BLoC, and CI/CD pipelines',
+          'Published personal or team apps on Play Store / App Store',
+        ],
+        benefits: const [
+          '32-hour workweek (Mon afternoon start)',
+          'Annual book & conference support',
+          'Baemin points & remote work flexibility',
+        ],
+        techStack: const ['Flutter', 'Dart', 'Kotlin', 'Firebase', 'Git'],
+        hiringProcess: const [
+          'Document Review',
+          'Coding / Assignment Test',
+          '1st Tech Interview',
+          '2nd Final Interview',
+        ],
+        workHours: '32 hours/week (Mon 13:00 start)',
+        recruitmentCount: '3 positions',
+        applyMethod: 'Woowa Brothers Career Site',
+        companyOverview:
+            'Operator of Baedal Minjok, Korea’s No.1 food delivery and quick-commerce platform.',
+        applyUrl: '[https://career.woowahan.com](https://career.woowahan.com)',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_011',
@@ -670,6 +1188,34 @@ ${jsonEncode(summaryList)}
         education: 'No education required',
         employmentType: 'Full-time',
         workLocation: 'Songpa-gu, Seoul',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Architect high-throughput distributed backend services supporting Rocket Delivery order fulfillment.',
+        responsibilities: const [
+          'Design and operate microservices handling tens of thousands of TPS',
+          'Optimize database indexing, caching, and asynchronous event processing',
+        ],
+        requirements: const [
+          '3+ years of backend development with Java & Spring Boot',
+          'Experience with RDBMS (MySQL) and distributed messaging (Kafka)',
+        ],
+        preferredQualifications: const [
+          'Large-scale e-commerce traffic engineering experience',
+        ],
+        benefits: const [
+          'Competitive compensation + RSU stock grants',
+          'Medical & dental insurance for family',
+        ],
+        techStack: const ['Java', 'Spring Boot', 'Kafka', 'MySQL', 'AWS'],
+        hiringProcess: const [
+          'Resume Review',
+          'Phone Screen',
+          'Onsite Technical Loops',
+          'Offer',
+        ],
+        workHours: 'Mon-Fri 09:00 ~ 18:00',
+        applyMethod: 'Coupang Jobs Portal',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_012',
@@ -684,6 +1230,43 @@ ${jsonEncode(summaryList)}
         education: 'No education required',
         employmentType: 'Full-time',
         workLocation: 'Seocho-gu, Seoul',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Uncover hyper-local community insights and guide product decisions across Karrot’s marketplace and local business features.',
+        responsibilities: const [
+          'Define core product KPIs and build self-serve BI dashboards',
+          'Design and evaluate randomized A/B experiments statistically',
+        ],
+        requirements: const [
+          'Proficiency in SQL and Python (Pandas, NumPy)',
+          'Ability to translate statistical analysis into clear product recommendations',
+        ],
+        preferredQualifications: const [
+          'Experience with BigQuery, dbt, or causal inference methods',
+        ],
+        benefits: const [
+          'Unlimited educational support',
+          'Flexible working hours & lunch provided',
+        ],
+        techStack: const [
+          'SQL',
+          'Python',
+          'BigQuery',
+          'Tableau',
+          'A/B Testing'
+        ],
+        hiringProcess: const [
+          'Document Review',
+          'SQL & Data Case Test',
+          '1st Job Interview',
+          'Culture Fit Interview',
+        ],
+        workHours: 'Mon-Fri (Flexible)',
+        recruitmentCount: '2 positions',
+        applyMethod: 'Karrot Team Careers',
+        companyOverview:
+            'Hyper-local community and secondhand marketplace connecting neighbors.',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_013',
@@ -699,6 +1282,43 @@ ${jsonEncode(summaryList)}
         education: "Master's degree or higher",
         employmentType: 'Full-time',
         workLocation: 'Hwaseong-si, Gyeonggi-do (Namyang R&D Center)',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Research multi-sensor fusion (Camera, LiDAR, Radar) 3D object detection and tracking algorithms for Level 3/4 autonomous vehicles.',
+        responsibilities: const [
+          'Design real-time 3D perception neural networks and sensor fusion pipelines',
+          'Validate algorithms in simulation and real-vehicle road tests',
+        ],
+        requirements: const [
+          'Master’s or Ph.D. in AI, Robotics, Computer Vision, or related discipline',
+          'Strong C++ and Python implementation skills with PyTorch/TensorRT',
+        ],
+        preferredQualifications: const [
+          'Experience with ROS2, OpenMP/CUDA parallelization, or autonomous datasets',
+        ],
+        benefits: const [
+          'Employee vehicle purchase discount',
+          'R&D center dormitory & shuttle bus support',
+        ],
+        techStack: const [
+          'C++',
+          'Python',
+          'PyTorch',
+          'CUDA',
+          'ROS2',
+          'TensorRT'
+        ],
+        hiringProcess: const [
+          'Document Review',
+          '1st Technical Presentation',
+          '2nd Executive Interview',
+        ],
+        workHours: 'Mon-Fri 08:00 ~ 17:00',
+        recruitmentCount: '0 positions',
+        applyMethod: 'Hyundai Careers Website',
+        companyOverview:
+            'Global mobility innovator advancing EVs, robotics, and autonomous driving.',
+        // --- [추가 끝] ---
       ),
       Announcement(
         id: 'mock_014',
@@ -727,31 +1347,61 @@ ${jsonEncode(summaryList)}
         education: "Bachelor's degree or higher",
         employmentType: 'Full-time',
         workLocation: 'Jung-gu, Seoul',
+        // --- [추가] 확장 상세 필드 ---
+        description:
+            'Develop responsive web dashboards and AI service interfaces using React and TypeScript.',
+        techStack: const ['React', 'TypeScript', 'Next.js'],
+        hiringProcess: const ['Document Review', 'Coding Test', 'Interview'],
+        // --- [추가 끝] ---
       ),
     ];
 
     try {
-      final existingJobs = await fetchAllJobsFromDb();
-      final existingIds = existingJobs.map((a) => a.id).toSet();
+      final snapshot = await Network.run(
+            () => _jobsCollectionRef.get(const GetOptions(source: Source.server)),
+      );
 
-      final jobsToAdd =
-          mockJobs.where((job) => !existingIds.contains(job.id)).toList();
+      final existingDocIds = <String>{};
+      final deleteRefs = <DocumentReference<Map<String, dynamic>>>[];
 
-      if (jobsToAdd.isEmpty) {
-        log('No new mock jobs to add. (Kept ${existingJobs.length} existing)');
+      for (final doc in snapshot.docs) {
+        if (doc.id == _legacyAllDocId) {
+          deleteRefs.add(doc.reference);
+          continue;
+        }
+        existingDocIds.add(doc.id);
+      }
+
+      final jobsToWrite = overwriteExisting
+          ? mockJobs
+          : mockJobs
+          .where((job) => !existingDocIds.contains(_toDocId(job.id)))
+          .toList();
+
+      if (jobsToWrite.isEmpty && deleteRefs.isEmpty) {
+        log('No new mock jobs to add. (Kept ${existingDocIds.length} existing docs)');
         return 0;
       }
 
-      final mergedJobs = [...existingJobs, ...jobsToAdd];
+      final docsToWrite = jobsToWrite
+          .map(
+            (job) => MapEntry(
+          _jobsCollectionRef.doc(_toDocId(job.id)),
+          {
+            ...job.toJson(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+        ),
+      )
+          .toList();
 
-      await Network.run(
-        () => _allJobsDocRef.set({
-          'items': mergedJobs.map((a) => a.toJson()).toList(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }),
+      await _commitBatchOperations(
+        deleteRefs: deleteRefs,
+        docsToWrite: docsToWrite,
       );
-      log('Added ${jobsToAdd.length} mock jobs (Total: ${mergedJobs.length})');
-      return jobsToAdd.length;
+
+      log('Saved ${jobsToWrite.length} mock jobs as individual docs (overwrite=$overwriteExisting)');
+      return jobsToWrite.length;
     } on FirebaseException catch (e) {
       log('Failed to save mock jobs: ${e.code} / ${e.message}');
       if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {

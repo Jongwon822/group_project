@@ -33,6 +33,20 @@ class Announcement {
   final String employmentType;
   final String workLocation;
 
+  final String description; // 공고/직무 상세 소개
+  final List<String> responsibilities; // 주요 업무
+  final List<String> requirements; // 자격 요건
+  final List<String> preferredQualifications; // 우대 사항
+  final List<String> benefits; // 복리후생 및 근무 혜택
+  final List<String> techStack; // 기술 스택 / 관련 키워드
+  final List<String> hiringProcess; // 채용 절차 (예: 서류 -> 면접 -> 최종합격)
+  final String workHours; // 근무 시간 / 근무 형태
+  final String recruitmentCount; // 모집 인원
+  final String applyMethod; // 지원 / 접수 방법
+  final String contactInfo; // 담당자 / 문의처 정보
+  final String companyOverview; // 기업 개요 / 사업 내용
+  final String applyUrl; // 공고 원문 / 지원 링크
+
   Announcement({
     required this.id,
     required this.title,
@@ -46,7 +60,86 @@ class Announcement {
     this.education = 'No requirement',
     this.employmentType = 'Not specified',
     this.workLocation = 'Not specified',
+    this.description = '',
+    this.responsibilities = const [],
+    this.requirements = const [],
+    this.preferredQualifications = const [],
+    this.benefits = const [],
+    this.techStack = const [],
+    this.hiringProcess = const [],
+    this.workHours = '',
+    this.recruitmentCount = '',
+    this.applyMethod = '',
+    this.contactInfo = '',
+    this.companyOverview = '',
+    this.applyUrl = '',
   });
+
+  Announcement copyWith({
+    String? id,
+    String? title,
+    DateTime? startPeriod,
+    DateTime? endPeriod,
+    String? target,
+    String? company,
+    String? jobCategory,
+    String? career,
+    String? salary,
+    String? education,
+    String? employmentType,
+    String? workLocation,
+    String? description,
+    List<String>? responsibilities,
+    List<String>? requirements,
+    List<String>? preferredQualifications,
+    List<String>? benefits,
+    List<String>? techStack,
+    List<String>? hiringProcess,
+    String? workHours,
+    String? recruitmentCount,
+    String? applyMethod,
+    String? contactInfo,
+    String? companyOverview,
+    String? applyUrl,
+  }) {
+    return Announcement(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      startPeriod: startPeriod ?? this.startPeriod,
+      endPeriod: endPeriod ?? this.endPeriod,
+      target: target ?? this.target,
+      company: company ?? this.company,
+      jobCategory: jobCategory ?? this.jobCategory,
+      career: career ?? this.career,
+      salary: salary ?? this.salary,
+      education: education ?? this.education,
+      employmentType: employmentType ?? this.employmentType,
+      workLocation: workLocation ?? this.workLocation,
+      description: description ?? this.description,
+      responsibilities: responsibilities ?? this.responsibilities,
+      requirements: requirements ?? this.requirements,
+      preferredQualifications:
+          preferredQualifications ?? this.preferredQualifications,
+      benefits: benefits ?? this.benefits,
+      techStack: techStack ?? this.techStack,
+      hiringProcess: hiringProcess ?? this.hiringProcess,
+      workHours: workHours ?? this.workHours,
+      recruitmentCount: recruitmentCount ?? this.recruitmentCount,
+      applyMethod: applyMethod ?? this.applyMethod,
+      contactInfo: contactInfo ?? this.contactInfo,
+      companyOverview: companyOverview ?? this.companyOverview,
+      applyUrl: applyUrl ?? this.applyUrl,
+    );
+  }
+
+  // JSON 배열을 안전하게 List<String>으로 변환
+  static List<String> _parseStringList(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
 
   // Map으로 변환
   Map<String, dynamic> toJson() => {
@@ -62,6 +155,19 @@ class Announcement {
         'education': education,
         'employmentType': employmentType,
         'workLocation': workLocation,
+        'description': description,
+        'responsibilities': responsibilities,
+        'requirements': requirements,
+        'preferredQualifications': preferredQualifications,
+        'benefits': benefits,
+        'techStack': techStack,
+        'hiringProcess': hiringProcess,
+        'workHours': workHours,
+        'recruitmentCount': recruitmentCount,
+        'applyMethod': applyMethod,
+        'contactInfo': contactInfo,
+        'companyOverview': companyOverview,
+        'applyUrl': applyUrl,
       };
 
   // Announcement로 변환
@@ -79,6 +185,20 @@ class Announcement {
       education: json['education']?.toString() ?? 'No requirement',
       employmentType: json['employmentType']?.toString() ?? 'Not specified',
       workLocation: json['workLocation']?.toString() ?? 'Not specified',
+      description: json['description']?.toString() ?? '',
+      responsibilities: _parseStringList(json['responsibilities']),
+      requirements: _parseStringList(json['requirements']),
+      preferredQualifications:
+      _parseStringList(json['preferredQualifications']),
+      benefits: _parseStringList(json['benefits']),
+      techStack: _parseStringList(json['techStack']),
+      hiringProcess: _parseStringList(json['hiringProcess']),
+      workHours: json['workHours']?.toString() ?? '',
+      recruitmentCount: json['recruitmentCount']?.toString() ?? '',
+      applyMethod: json['applyMethod']?.toString() ?? '',
+      contactInfo: json['contactInfo']?.toString() ?? '',
+      companyOverview: json['companyOverview']?.toString() ?? '',
+      applyUrl: json['applyUrl']?.toString() ?? '',
     );
   }
 }
@@ -222,10 +342,10 @@ class UserData {
           : [],
       myCertList: json['myCertList'] != null
           ? (json['myCertList'] as List)
-          .whereType()
-          .map((e) =>
-          UserCertification.fromJson(Map<String, dynamic>.from(e)))
-          .toList()
+              .whereType()
+              .map((e) =>
+                  UserCertification.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
           : [],
       resumeList: json['resumeList'] != null
           ? Map<String, String>.from(json['resumeList'] as Map)

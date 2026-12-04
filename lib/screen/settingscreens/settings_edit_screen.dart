@@ -6,6 +6,7 @@ import 'package:group_project/data/user_data.dart';
 import 'chip_editor.dart';
 import 'package:group_project/data/job_presets.dart';
 import 'package:group_project/data/job_recommendation.dart';
+import 'package:group_project/data/certification_recommendation.dart';
 import 'dart:developer';
 import 'package:group_project/data/network.dart';
 
@@ -97,7 +98,8 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
             !setEquals(oldSettings.jobs.toSet(), newJobs.toSet());
         final bool isCompanyChanged =
             !setEquals(oldSettings.companies.toSet(), _companies.toSet());
-        final bool shouldRefreshJobs =
+
+        final bool shouldRefreshRecommendations =
             isInitialSetup || isJobChanged || isCompanyChanged;
 
         widget.ud.userSettings = widget.ud.userSettings.copyWith(
@@ -114,22 +116,65 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
               'Could not save your settings. Please check your internet connection.';
         } else {
           // 2. 직군 또는 관심 기업 변경 시 DB 전체 공고에서 AI 추천 후 덮어쓰기
-          if (shouldRefreshJobs) {
-            try {
-              final addedCount =
-                  await JobRecommendationService.syncRecommendedJobs(
-                widget.ud,
-                saveToDb: true,
-              );
-              snackMessage = '$addedCount new job matches available';
-            } on NetworkException catch (e) {
-              log('추천 공고 갱신 네트워크 오류: $e');
-              snackMessage =
-                  "Settings saved, but couldn't refresh jobs due to a network error (${e.message}).";
-            } catch (e) {
-              log('추천 공고 갱신 오류: $e');
-              snackMessage =
-                  'Settings saved, but an error occurred while updating job recommendations.';
+          if (shouldRefreshRecommendations) {
+            final prevAncList = List<Announcement>.from(widget.ud.ancList);
+            final prevCertList = List<Certification>.from(widget.ud.certList);
+
+            int? jobCount;
+            int? certCount;
+            String? networkError;
+
+            await Future.wait([
+                  () async {
+                try {
+                  jobCount = await JobRecommendationService.syncRecommendedJobs(
+                    widget.ud,
+                    saveToDb: false,
+                  );
+                } on NetworkException catch (e) {
+                  log('추천 공고 갱신 네트워크 오류: $e');
+                  networkError ??= e.message;
+                } catch (e) {
+                  log('추천 공고 갱신 오류: $e');
+                }
+              }(),
+                  () async {
+                try {
+                  certCount = await CertificationRecommendationService
+                      .syncRecommendedCertifications(
+                    widget.ud,
+                    saveToDb: false,
+                  );
+                } on NetworkException catch (e) {
+                  log('추천 자격증 갱신 네트워크 오류: $e');
+                  networkError ??= e.message;
+                } catch (e) {
+                  log('추천 자격증 갱신 오류: $e');
+                }
+              }(),
+            ]);
+
+            if (jobCount != null || certCount != null) {
+              final recSaved = await UserManager.save(widget.ud);
+              if (!recSaved) {
+                widget.ud.ancList = prevAncList;
+                widget.ud.certList = prevCertList;
+                snackMessage =
+                'Settings saved, but failed to save updated recommendations. Please check your network connection.';
+              } else if (jobCount != null && certCount != null) {
+                snackMessage =
+                '$jobCount new job matches & $certCount certification recommendations available';
+              } else if (jobCount != null) {
+                snackMessage =
+                '$jobCount new job matches available, but failed to update certification recommendations.';
+              } else {
+                snackMessage =
+                '$certCount certification recommendations available, but failed to update job recommendations.';
+              }
+            } else {
+              snackMessage = networkError != null
+                  ? "Settings saved, but couldn't refresh recommendations due to a network error ($networkError)."
+                  : 'Settings saved, but an error occurred while updating recommendations.';
             }
           }
 

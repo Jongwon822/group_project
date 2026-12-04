@@ -23,7 +23,7 @@ void main() async {
   );
 
   // 더미 데이터 추가용
-  await JobRecommendationService.seedMockJobsToDb();
+  await JobRecommendationService.seedMockJobsToDb(overwriteExisting: false);
   await CertificationRecommendationService.seedInitialCertificationsToDb();
 
   // .env 파일 로드

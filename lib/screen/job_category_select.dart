@@ -3,8 +3,10 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/screen/settingscreens/chip_editor.dart';
 import 'package:group_project/data/job_presets.dart';
 import 'package:group_project/data/job_recommendation.dart';
+import 'package:group_project/data/certification_recommendation.dart';
 import 'package:group_project/data/network.dart';
 import 'package:group_project/utils/block_overlay.dart';
+import 'dart:developer';
 
 class JobCategoryScreen extends StatefulWidget {
   final ValueChanged<String> login;
@@ -48,7 +50,8 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
     touchBlock(context, true);
 
     String? recommendError;
-    int? addedCount;
+    int? jobCount;
+    int? certCount;
     bool saved = false;
     bool isOffline = false;
 
@@ -58,6 +61,8 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
       } else {
         final prevSettings = widget.ud.userSettings;
         final prevAncList = List<Announcement>.from(widget.ud.ancList);
+        final prevCertList =
+        List<Certification>.from(widget.ud.certList); // [추가] 실패 롤백용 백업
 
         widget.ud.userSettings = widget.ud.userSettings.copyWith(
           firstSetting: false,
@@ -66,25 +71,48 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
           companies: _companies,
         );
 
-        try {
-          addedCount = await JobRecommendationService.syncRecommendedJobs(
-            widget.ud,
-            saveToDb: false,
-          );
-        } on NetworkException catch (e) {
-          addedCount = null;
-          recommendError = e.message;
-        } catch (e) {
-          addedCount = null;
-          recommendError =
-              'Settings saved, but an error occurred while updating job recommendations.';
-        }
+        // 최초 설정 완료 시 추천 공고 + 추천 자격증 병렬 AI 갱신
+        await Future.wait([
+              () async {
+            try {
+              jobCount = await JobRecommendationService.syncRecommendedJobs(
+                widget.ud,
+                saveToDb: false,
+              );
+            } on NetworkException catch (e) {
+              log('최초 설정 추천 공고 갱신 네트워크 오류: $e');
+              jobCount = null;
+              recommendError ??= e.message;
+            } catch (e) {
+              log('최초 설정 추천 공고 갱신 오류: $e');
+              jobCount = null;
+            }
+          }(),
+              () async {
+            try {
+              certCount = await CertificationRecommendationService
+                  .syncRecommendedCertifications(
+                widget.ud,
+                saveToDb: false,
+              );
+            } on NetworkException catch (e) {
+              log('최초 설정 추천 자격증 갱신 네트워크 오류: $e');
+              certCount = null;
+              recommendError ??= e.message;
+            } catch (e) {
+              log('최초 설정 추천 자격증 갱신 오류: $e');
+              certCount = null;
+            }
+          }(),
+        ]);
+        // --- [수정 끝] ---
 
         saved = await UserManager.save(widget.ud);
 
         if (!saved) {
           widget.ud.userSettings = prevSettings;
           widget.ud.ancList = prevAncList;
+          widget.ud.certList = prevCertList; // [추가] 저장 실패 시 추천 자격증 롤백
         }
       }
     } finally {
@@ -114,10 +142,22 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
       return;
     }
 
-    final message = addedCount != null
-        ? 'Settings saved, and $addedCount personalized ${addedCount == 1 ? 'job has' : 'jobs have'} been updated.'
-        : (recommendError ??
-            'Settings saved, but an error occurred while updating job recommendations.');
+    final String message;
+    if (jobCount != null && certCount != null) {
+      message =
+      'Settings saved, and $jobCount ${jobCount == 1 ? 'job' : 'jobs'} & $certCount ${certCount == 1 ? 'certification' : 'certifications'} have been updated.';
+    } else if (jobCount != null) {
+      message =
+      'Settings saved, and $jobCount personalized ${jobCount == 1 ? 'job has' : 'jobs have'} been updated (certification recommendations failed).';
+    } else if (certCount != null) {
+      message =
+      'Settings saved, and $certCount personalized ${certCount == 1 ? 'certification has' : 'certifications have'} been updated (job recommendations failed).';
+    } else {
+      message = recommendError ??
+          'Settings saved, but an error occurred while updating recommendations.';
+    }
+
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
@@ -193,21 +233,21 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
                       const SizedBox(
                         width: 10,
                       ),
-                      Icon(
+                      /*Icon(
                         Icons.circle,
                         size: 8,
                         color: pageCounter == 2
                             ? const Color(0xFF3B82F6)
                             : Colors.grey.shade200,
-                      ),
+                      ),*/
                     ],
                   )),
                 ],
               ),
             ),
             switch (pageCounter) {
-              0 => _userInformation(), // 사용자 정보 입력란
-              1 => _jobCategorySelect(), // 직군 선택란
+              // 0 => _userInformation(), // 사용자 정보 입력란
+              0 => _jobCategorySelect(), // 직군 선택란
               _ => _companyCategorySelect() // 나중에 추가
             }
           ],
@@ -240,7 +280,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
                   onPressed: _saving
                       ? null
                       : () {
-                          if (pageCounter == 2) {
+                          if (pageCounter == 1) {
                             _finish();
                           } else {
                             setState(() {
@@ -256,7 +296,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
                         borderRadius: BorderRadius.circular(16)),
                     elevation: 0,
                   ),
-                  child: pageCounter == 2
+                  child: pageCounter == 1
                       ? _saving
                           ? const SizedBox(
                               width: 20,
@@ -455,7 +495,8 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
   }
 
   // to do
-  // 사용자 정보 입력란 내용 추가 필요
+  // 사용자 정보 입력란 내용 추가 필요 - 삭제기능
+  /*
   Widget _userInformation() {
     return Column(
       children: [
@@ -469,5 +510,5 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
         ),
       ],
     );
-  }
+  }*/
 }
