@@ -96,7 +96,7 @@ class _EditingScreenState extends State<EditingScreen> {
   Widget build(BuildContext context) {
     final isAnyLoading = _isReviewLoading; // loading이 안끝났으면 버튼 작동 X
     return Scaffold(
-      backgroundColor: Colors.grey.shade100,
+      backgroundColor: const Color(0xFFF7F8FC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,
@@ -537,7 +537,7 @@ class _EditingScreenState extends State<EditingScreen> {
   //첨삭결과화면
   Widget _editResult(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey.shade100,
+      backgroundColor: const Color(0xFFF7F8FC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,

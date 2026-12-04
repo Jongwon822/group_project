@@ -39,7 +39,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey.shade100,
+      backgroundColor: const Color(0xFFF7F8FC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,
@@ -54,7 +54,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -284,13 +284,13 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     final job = widget.job;
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade100,
+      backgroundColor: const Color(0xFFF7F8FC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,
         title: const Text(
-          '저장된 면접 기록',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          '면접 연습 기록',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
       ),
@@ -327,9 +327,12 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              const Text('지난 연습'),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
+              const Text(
+                '저장된 면접 기록',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
               Expanded(child: _buildInterviewHistory()),
             ],
           ),
@@ -345,7 +348,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
             child: SizedBox(
               width: double.infinity,
               height: 54,
@@ -509,7 +512,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
         }
 
         return Scaffold(
-          backgroundColor: Colors.grey.shade100,
+          backgroundColor: const Color(0xFFF7F8FC),
           appBar: AppBar(
             backgroundColor: Colors.white,
             scrolledUnderElevation: 0,
@@ -549,8 +552,9 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                       return LinearProgressIndicator(
                         value: progress,
                         minHeight: 8,
+                        borderRadius: const BorderRadius.all(Radius.circular(4)),
                         color: const Color(0xFF4F46E5),
-                        backgroundColor: const Color(0xFFEEF2FF),
+                        backgroundColor: const Color(0xFFDCE2F5),
                         semanticsLabel: '$title 면접 질문 진행률',
                       );
                     },
