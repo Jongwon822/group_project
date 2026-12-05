@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/open_router.dart';
+import 'package:group_project/data/job_presets.dart';
 
 import 'package:group_project/data/resume_database.dart';
 import 'package:group_project/data/network.dart';
@@ -17,9 +18,11 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 자소서 삭제 기능도 넣어야 할 듯 -> db먼저 구현하고함
 위치는 설정?
 
+저장 눌렀을때 자소서 입력창으로 복귀, 내용 자동 초기화 - 이때 저장 전에 입력창에서 내용 수정한 흔적이 있으면 자소서 저장해도 내용 유지
+
 */
 
-//db관련기능, 직군선택, 창 넘어가는 구조 AI활용, 그 외에는 코드에 표시
+//db관련기능, 직군선택, 창 넘어가는 구조 AI활용
 
 class EditingScreen extends StatefulWidget {
   final UserData ud; // 나중에 AI 답변 출력할 때 프롬프트에 사용할 세팅 값을 ud로 가져오는 방식으로 만들어줘
@@ -119,7 +122,6 @@ class _EditingScreenState extends State<EditingScreen> {
         ),
         centerTitle: true,
         actions: [
-          //첨삭 결과가 있을 때만 이전 결과를 열 수 있다.
           if (_textController2.text.trim().isNotEmpty)
             TextButton(
               onPressed: isAnyLoading
@@ -134,6 +136,15 @@ class _EditingScreenState extends State<EditingScreen> {
               ),
               child: const Text('이전 결과 보기'),
             ),
+          IconButton(
+            onPressed: isAnyLoading ? null : _openSavedResumes,
+            tooltip: '저장한 자소서 목록',
+            icon: const Icon(Icons.bookmark_outline),
+            style: IconButton.styleFrom(
+              foregroundColor: const Color(0xFF4F46E5),
+              backgroundColor: Colors.transparent,
+            ),
+          ),
         ],
       ),
       body: LayoutBuilder(
@@ -170,9 +181,9 @@ class _EditingScreenState extends State<EditingScreen> {
                               color: const Color(0xFFEEEDFF),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(
-                              Icons.work,
-                              color: Color(0xFF4F46E5),
+                            child: Icon(
+                              resumeJobIcon(_selectedJob),
+                              color: const Color(0xFF4F46E5),
                               size: 18,
                             ),
                           ),
@@ -534,6 +545,269 @@ class _EditingScreenState extends State<EditingScreen> {
     }
   }
 
+  Future<void> _openSavedResumes() async {
+    var isDeleting = false;
+    var future = ResumeDatabase.getResumesFromFirestore(
+      widget.ud.id,
+      includeContent: true,
+    );
+
+    final selected = await Navigator.of(context).push<Map<String, Object?>>(
+      MaterialPageRoute<Map<String, Object?>>(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.white,
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            scrolledUnderElevation: 0,
+            centerTitle: true,
+            title: const Text(
+              '저장한 자소서',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+          ),
+          body: SafeArea(
+            child: StatefulBuilder(
+              builder: (listContext, setListState) {
+                return FutureBuilder<List<Map<String, Object?>>>(
+                  future: future,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      final error = snapshot.error;
+                      return Center(
+                        child: Text(
+                          error is NetworkException
+                              ? error.message
+                              : '저장한 자소서를 불러오지 못했어요.',
+                          textAlign: TextAlign.center,
+                        ),
+                      );
+                    }
+
+                    final resumes = snapshot.data;
+                    if (resumes == null) {
+                      return const Center(
+                        child: CircularProgressIndicator(
+                          color: Color(0xFF4F46E5),
+                        ),
+                      );
+                    }
+
+                    if (resumes.isEmpty) {
+                      return const Center(
+                        child: Text('아직 저장한 자소서가 없어요.'),
+                      );
+                    }
+
+                    return ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: resumes.length,
+                      itemBuilder: (context, index) {
+                        final resume = resumes[index];
+                        final title = resume['title'] as String? ?? '제목 없는 자소서';
+                        final job = resume['job'] as String?;
+
+                        return Card(
+                          color: Colors.white,
+                          elevation: 0,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          shape: RoundedRectangleBorder(
+                            side: const BorderSide(color: Color(0xFFE5E7EE)),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            leading: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFEEF2FF),
+                                borderRadius: BorderRadius.all(Radius.circular(8)),
+                              ),
+                              child: Icon(
+                                resumeJobIcon(job),
+                                color: const Color(0xFF4F46E5),
+                              ),
+                            ),
+                            title: Text(
+                              title,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: job == null || job.isEmpty
+                                ? null
+                                : Text(
+                              job,
+                              style: const TextStyle(color: Color(0xFF646B78)),
+                            ),
+                            trailing: Theme(
+                              data: Theme.of(context).copyWith(
+                                hoverColor: Colors.transparent,
+                                highlightColor: Colors.transparent,
+                              ),
+                              child: PopupMenuButton<String>(
+                                enabled: !isDeleting,
+                                tooltip: '자소서 옵션',
+                                icon: const Icon(
+                                  Icons.more_vert,
+                                  color: Color(0xFF646B78),
+                                ),
+                                color: Colors.white,
+                                surfaceTintColor: Colors.transparent,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                elevation: 3,
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem<String>(
+                                    value: 'delete',
+                                    child: Text('삭제'),
+                                  ),
+                                ],
+                              onSelected: (_) async {
+                                final confirmed = await _confirmResumeAction(
+                                  listContext,
+                                  title: '저장한 자소서를 삭제할까요?',
+                                  message: '‘$title’ 자소서와 연결된 면접 기록을 함께 삭제해요.',
+                                  actionLabel: '삭제',
+                                );
+                                if (!listContext.mounted || !confirmed || isDeleting) {
+                                  return;
+                                }
+
+                                final resumeId = resume['id'] as String;
+                                setListState(() => isDeleting = true);
+
+                                try {
+                                  await ResumeDatabase.deleteResumeFromFirestore(
+                                    widget.ud.id,
+                                    resumeId,
+                                  );
+                                  if (!listContext.mounted) return;
+
+                                  future = Future.value(
+                                    resumes.where((row) => row['id'] != resumeId).toList(),
+                                  );
+                                  _showSnackBar('자소서를 삭제했어요.');
+                                } on NetworkException catch (e) {
+                                  if (listContext.mounted) _showSnackBar(e.message);
+                                } catch (_) {
+                                  if (listContext.mounted) {
+                                    _showSnackBar('자소서를 삭제하지 못했어요.');
+                                  }
+                                } finally {
+                                  if (listContext.mounted) {
+                                    setListState(() => isDeleting = false);
+                                  }
+                                }
+                              },
+                            ),),
+                            onTap: isDeleting
+                                ? null
+                                : () => Navigator.of(context).pop(resume),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+
+    final original = selected['original_text'] as String?;
+    if (original == null || original.trim().isEmpty) {
+      _showSnackBar('저장된 원문이 없어요.');
+      return;
+    }
+
+    final savedJob = selected['job'] as String?;
+    final nextJob = _itemList.contains(savedJob) ? savedJob : _selectedJob;
+
+    if (_textController1.text == original && _selectedJob == nextJob) return;
+
+    // 작성 중인 글이나 첨삭 결과가 있을 때만 교체 여부를 묻는다.
+    if (_textController1.text.trim().isNotEmpty ||
+        _textController2.text.trim().isNotEmpty) {
+      final shouldReplace = await _confirmResumeAction(
+        context,
+        title: '저장한 자소서를 불러올까요?',
+        message: '작성칸이 저장된 원문으로 바뀌고, 현재 첨삭 결과는 비워져요.',
+        actionLabel: '불러오기',
+      );
+      if (!mounted || !shouldReplace) return;
+    }
+
+    setState(() {
+      _textController1.text = original;
+      _selectedJob = nextJob;
+      widget.ud.draftJob = nextJob ?? '';
+
+      _textController2.clear();
+      widget.ud.draftResultEssay = null;
+      widget.ud.draftResultJob = null;
+    });
+  }
+
+  Future<bool> _confirmResumeAction(
+      BuildContext context, {
+        required String title,
+        required String message,
+        required String actionLabel,
+      }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.black,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(
+            color: Colors.black,
+            fontSize: 14,
+            height: 1.5,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFF646B78),
+            ),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF4F46E5),
+              foregroundColor: Colors.white,
+            ),
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+
+    return confirmed == true;
+  }
+
   //첨삭결과화면
   Widget _editResult(BuildContext context) {
     return Scaffold(
@@ -657,7 +931,7 @@ class _EditingScreenState extends State<EditingScreen> {
                   child: SizedBox(
                     height: 54,
                     child: ElevatedButton.icon(
-                      onPressed: _saveResume,
+                      onPressed: () => _saveResume(context),
                       icon: const Icon(Icons.bookmark, size: 18),
                       label: const Text('자소서 저장하기'),
                       style: ElevatedButton.styleFrom(
@@ -698,8 +972,14 @@ class _EditingScreenState extends State<EditingScreen> {
   }
 
   //AI활용
-  Future<void> _saveResume() async {
-    final content = _textController2.text.trim();
+  bool _isSavingResume = false;
+
+  Future<void> _saveResume(BuildContext resultContext) async {
+    final resultRoute = ModalRoute.of(resultContext);
+    if (_isSavingResume || resultRoute?.isCurrent != true) return;
+
+    final report = _textController2.text;
+    final content = report.trim();
     if (content.isEmpty) {
       _showSnackBar('저장할 자소서 내용을 먼저 입력해 주세요.');
       return;
@@ -719,7 +999,7 @@ class _EditingScreenState extends State<EditingScreen> {
     String? nameError; // 이름이 비었을 때 입력칸 아래에 보여 줄 안내
 
     final String? resumeName = await showDialog<String>(
-      context: context,
+      context: resultContext,
       builder: (dialogContext) {
         // StatefulBuilder: 창 안에서 nameError가 바뀌면 다시 그리기
         return StatefulBuilder(
@@ -787,9 +1067,15 @@ class _EditingScreenState extends State<EditingScreen> {
     );
 
     // 취소를 눌렀거나 이름을 입력하지 않은 경우 종료
-    if (resumeName == null || resumeName.isEmpty) return;
+    if (!mounted ||
+        !resultContext.mounted ||
+        resumeName == null ||
+        resumeName.isEmpty) {
+      return;
+    }
 
-    //신규저장인지 덮어쓰기인지 확인
+    _isSavingResume = true;
+
     try {
       final isOverwrite = await ResumeDatabase.saveResumeToFirestore(
         userId: widget.ud.id,
@@ -798,6 +1084,29 @@ class _EditingScreenState extends State<EditingScreen> {
         originalText: originalText,
         editedText: content,
       );
+      if (!mounted) return;
+
+      // 저장한 결과가 여전히 현재 결과일 때만 화면에서 정리한다.
+      if (_textController2.text == report &&
+          widget.ud.draftResultEssay == originalText &&
+          widget.ud.draftResultJob == job) {
+        setState(() {
+          // 이전 결과를 저장하더라도 새로 작성하던 초안은 보존한다.
+          if (_textController1.text.trim() == originalText &&
+              _selectedJob == job) {
+            _textController1.clear();
+          }
+
+          _textController2.clear();
+          widget.ud.draftResultEssay = null;
+          widget.ud.draftResultJob = null;
+        });
+      }
+
+      // 저장을 시작했던 결과 화면이 아직 열려 있을 때만 닫는다.
+      if (resultContext.mounted && resultRoute?.isCurrent == true) {
+        Navigator.of(resultContext).pop();
+      }
 
       _showSnackBar(
         isOverwrite
@@ -808,6 +1117,8 @@ class _EditingScreenState extends State<EditingScreen> {
       _showSnackBar(e.message);
     } catch (_) {
       _showSnackBar('자소서를 저장하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      _isSavingResume = false;
     }
   }
 }
