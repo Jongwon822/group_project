@@ -132,9 +132,9 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                 subtitle: job == null || job.isEmpty
                     ? Text('연습 $interviewCount회')
                     : Text('$job · 연습 $interviewCount회'),
-                trailing: Icon(
+                trailing: const Icon(
                   Icons.chevron_right,
-                  color: Colors.grey.shade500,
+                  color: Color(0xFF646B78),
                 ),
                 //선택한 자소서의 ID, 로그인한 사용자 ID를 면접기록화면에 넘김.
                 onTap: () async {
@@ -361,10 +361,10 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
         ),
       ),
       bottomNavigationBar: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           color: Colors.white,
           border: Border(
-            top: BorderSide(color: Colors.grey.shade200), // 본문과 하단 영역의 구분선
+            top: BorderSide(color: Color(0xFFE5E7EE)), // 본문과 하단 영역의 구분선
           ),
         ),
         child: SafeArea(
@@ -468,7 +468,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: const BoxDecoration(
-                    color: Color(0xFFEEF2FF),
+                    color: Colors.white,
                     borderRadius: BorderRadius.all(Radius.circular(8)),
                   ),
                   child: const Icon(
@@ -506,7 +506,10 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         centerTitle: true,
-        title: const Text('면접 기록 상세'),
+        title: const Text('면접 기록 상세',style: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+        ),),
       ),
       body: SafeArea(
         child: ListView(
@@ -523,12 +526,67 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
             const SizedBox(height: 16),
             for (final row in records)
               _tile(
-                ListTile(
-                  contentPadding: _interviewTilePadding,
-                  title: Text('${row['question_no']}. ${row['question']}'),
-                  subtitle: SelectableText(
-                    '내 답변\n${row['answer']}\n\n'
-                        'AI 피드백\n${row['feedback']}',
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '질문 ${row['question_no']}',
+                        style: const TextStyle(
+                          color: Color(0xFF4F46E5),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        row['question']?.toString() ?? '',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          height: 1.5,
+                        ),
+                      ),
+                      const Divider(height: 24, color: Color(0xFFE5E7EE)),
+                      const Text(
+                        '내 답변',
+                        style: TextStyle(
+                          color: Color(0xFF646B78),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        row['answer']?.toString() ?? '',
+                        style: const TextStyle(fontSize: 15, height: 1.5),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFEEF2FF),
+                          borderRadius: BorderRadius.all(Radius.circular(8)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'AI 피드백',
+                              style: TextStyle(
+                                color: Color(0xFF4F46E5),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            SelectableText(
+                              row['feedback']?.toString() ?? '',
+                              style: const TextStyle(fontSize: 15, height: 1.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -639,7 +697,6 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                     child: Text(
                       questions[index],
                       style: const TextStyle(
-                        color: Color(0xFF17181C),
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
                         height: 1.55,
@@ -698,7 +755,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                         ),
                         decoration: const InputDecoration(
                           hintText: '여기에 답변을 입력하세요',
-                          hintStyle: TextStyle(color: Color(0xFF7D8798)),
+                          hintStyle: TextStyle(color: Color(0xFF646B78)),
                           counterStyle: TextStyle(color: Color(0xFF646B78)),
                           contentPadding: EdgeInsets.all(16),
                           border: InputBorder.none,
@@ -763,10 +820,10 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
           ),
           //현재 진행 단계에 따라 피드백 보기, 다음 질문, 연습 끝내기 버튼을 바꿔서 보여줌
           bottomNavigationBar: Container(
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               color: Colors.white,
               border: Border(
-                top: BorderSide(color: Colors.grey.shade200),
+                top: BorderSide(color: Color(0xFFE5E7EE)),
               ),
             ),
             child: SafeArea(
@@ -932,7 +989,7 @@ ${style.promptText}
                                           Navigator.pop(dialogContext, false),
                                       child: const Text(
                                         'No',
-                                        style: TextStyle(color: Colors.grey),
+                                        style: TextStyle(color: Color(0xFF646B78)),
                                       ),
                                     ),
                                   ],
@@ -1046,7 +1103,7 @@ Widget _tile(Widget child) {
     elevation: 0,
     margin: const EdgeInsets.only(bottom: 8),
     shape: RoundedRectangleBorder(
-      side: BorderSide(color: Colors.grey.shade200),
+      side: const BorderSide(color: Color(0xFFE5E7EE)),
       borderRadius: BorderRadius.circular(10),
     ),
     clipBehavior: Clip.antiAlias,
