@@ -438,7 +438,20 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
         }
 
         if (rows.isEmpty) {
-          return const Text('아직 저장된 면접 기록이 없어요.');
+          return const Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: EdgeInsets.only(top: 24),
+              child: Text(
+                '아직 저장된 면접 기록이 없어요.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Color(0xFF646B78),
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          );
         }
 
         //DB에서 질문별로 가져온 기록을 회차 ID로 묶어, 연습 한 번당 기록카드 하나를 만ㄷ
@@ -543,9 +556,10 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                       Text(
                         row['question']?.toString() ?? '',
                         style: const TextStyle(
+                          color: Colors.black,
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          height: 1.5,
+                          fontWeight: FontWeight.w500,
+                          height: 1.55,
                         ),
                       ),
                       const Divider(height: 24, color: Color(0xFFE5E7EE)),
@@ -740,25 +754,28 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                         color: Color(0xFFE5E7EE),
                       ),
 
-                      TextField(
-                        controller: _textController1,
-                        focusNode: _answerFocusNode,
-                        autofocus: true,
-                        readOnly: showFeedback || isLoadingFeedback,
-                        minLines: 4,
-                        maxLines: 12,
-                        maxLength: 1000,
-                        keyboardType: TextInputType.multiline,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          height: 1.5,
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: '여기에 답변을 입력하세요',
-                          hintStyle: TextStyle(color: Color(0xFF646B78)),
-                          counterStyle: TextStyle(color: Color(0xFF646B78)),
-                          contentPadding: EdgeInsets.all(16),
-                          border: InputBorder.none,
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextField(
+                          controller: _textController1,
+                          focusNode: _answerFocusNode,
+                          autofocus: true,
+                          readOnly: showFeedback || isLoadingFeedback,
+                          minLines: 4,
+                          maxLines: 12,
+                          maxLength: 1000,
+                          keyboardType: TextInputType.multiline,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            height: 1.5,
+                          ),
+                          decoration: const InputDecoration(
+                            hintText: '여기에 답변을 입력하세요',
+                            hintStyle: TextStyle(color: Color(0xFF646B78)),
+                            counterStyle: TextStyle(color: Color(0xFF646B78)),
+                            contentPadding: EdgeInsets.all(16),
+                            border: InputBorder.none,
+                          ),
                         ),
                       ),
                     ],
