@@ -79,26 +79,33 @@ class _EditingScreenState extends State<EditingScreen> {
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
-        title: const Text('이어서 작성할까요?'),
+        title: const Text(
+          '이어서 작성할까요?',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         content: const Text(
-          '이전에 작성하던 자소서가 있어요. 새로 작성하면 이전 초안이 지워져요.',
+          '이전에 작성하던 자소서가 있어요. No를 누르면 이전 초안이 지워져요.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('새로 작성'),
-          ),
-          FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF4F46E5),
-              foregroundColor: Colors.white,
+            child: const Text(
+              'Yes',
+              style: TextStyle(color: Color(0xFF4F46E5)),
             ),
-            child: const Text('이어 작성'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'No',
+              style: TextStyle(color: Color(0xFF646B78)),
+            ),
           ),
         ],
       ),
@@ -827,49 +834,52 @@ class _EditingScreenState extends State<EditingScreen> {
         required String title,
         required String message,
         required String actionLabel,
+        bool useYesNo = false,
       }) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            color: Colors.black,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
+      builder: (dialogContext) {
+        final yesButton = TextButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF4F46E5),
           ),
-        ),
-        content: Text(
-          message,
-          style: const TextStyle(
-            color: Colors.black,
-            fontSize: 14,
-            height: 1.5,
+          child: Text(useYesNo ? 'Yes' : actionLabel),
+        );
+
+        final noButton = TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF646B78),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF646B78),
+          child: Text(useYesNo ? 'No' : '취소'),
+        );
+
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Text(
+            title,
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
             ),
-            child: const Text('취소'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF4F46E5),
-              foregroundColor: Colors.white,
+          content: Text(
+            message,
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 14,
+              height: 1.5,
             ),
-            child: Text(actionLabel),
           ),
-        ],
-      ),
+          actions: useYesNo ? [yesButton, noButton] : [noButton, yesButton],
+        );
+      },
     );
 
     return confirmed == true;
@@ -1101,14 +1111,21 @@ class _EditingScreenState extends State<EditingScreen> {
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xFFE5E7EE)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF667085),
+                      width: 1.5,
+                    ),
+                  ),
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
-                ),
-                ElevatedButton(
                   onPressed: () {
                     final trimmed = inputName.trim();
                     if (trimmed.isEmpty) {
@@ -1117,14 +1134,17 @@ class _EditingScreenState extends State<EditingScreen> {
                     }
                     Navigator.pop(dialogContext, trimmed);
                   },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+                  child: const Text(
+                    'Yes',
+                    style: TextStyle(color: Color(0xFF4F46E5)),
                   ),
-                  child: const Text('Save'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text(
+                    'No',
+                    style: TextStyle(color: Color(0xFF646B78)),
+                  ),
                 ),
               ],
             );
