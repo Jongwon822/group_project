@@ -39,7 +39,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
+      backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,
@@ -58,8 +58,11 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('저장한 자소서'),
-              const SizedBox(height: 8),
+              const Text(
+                '저장한 자소서',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
               Expanded(
                 child: _buildResumeList(),
               ),
@@ -105,6 +108,18 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
             return _tile(
               ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFEEF2FF),
+                    borderRadius: BorderRadius.all(Radius.circular(8)),
+                  ),
+                  child: const Icon(
+                    Icons.description_outlined,
+                    color: Color(0xFF4F46E5),
+                    size: 22,
+                  ),
+                ),
                 title: Text(
                   title,
                   style: const TextStyle(fontWeight: FontWeight.w600),
@@ -284,7 +299,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     final job = widget.job;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
+      backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,
@@ -426,12 +441,34 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
           (sessions[sessionId] ??= []).add(row);
         }
 
-        return ListView(
-          children: [
-            for (final records in sessions.values)
-              _tile(
-                ExpansionTile(
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        final sessionList = sessions.entries.toList();
+
+        return Align(
+          alignment: Alignment.topCenter,
+          child: _tile(
+            ListView.separated(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: sessionList.length,
+              separatorBuilder: (context, index) => const Divider(
+                height: 1,
+                thickness: 1,
+                indent: 16,
+                endIndent: 16,
+                color: Color(0xFFE5E7EE),
+              ),
+              itemBuilder: (context, index) {
+                final session = sessionList[index];
+                final records = session.value;
+
+                return ExpansionTile(
+                  key: PageStorageKey<String>(session.key),
+                  tilePadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  shape: const Border(),
+                  collapsedShape: const Border(),
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -458,9 +495,10 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                         ),
                       ),
                   ],
-                ),
-              ),
-          ],
+                );
+              },
+            ),
+          ),
         );
       },
     );
@@ -512,7 +550,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
         }
 
         return Scaffold(
-          backgroundColor: const Color(0xFFF7F8FC),
+          backgroundColor: Colors.white,
           appBar: AppBar(
             backgroundColor: Colors.white,
             scrolledUnderElevation: 0,
