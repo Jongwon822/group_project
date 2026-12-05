@@ -9,7 +9,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'dart:async';
 import 'package:group_project/data/job_recommendation.dart';
-
+import 'package:group_project/data/network.dart';
 // 로그아웃 후 로그인 화면에서 안내 메시지를 보여주기 위한 전역 키
 final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
@@ -22,8 +22,7 @@ void main() async {
   );
 
   // 더미 데이터 추가용
-  await JobRecommendationService.seedMockJobsToDb(overwriteExisting: false);
-  // await CertificationRecommendationService.seedInitialCertificationsToDb();
+  unawaited(_seedMockJobs());  // await CertificationRecommendationService.seedInitialCertificationsToDb();
 
   // .env 파일 로드
   try {
@@ -40,8 +39,11 @@ void main() async {
 
   UserData? initUd;
   bool sessionMatchedOnBoot = false; // 자동로그인 세션 일치 여부
-
-  if (initAutoLog && savedId != null) {
+  bool autoLoginSkipped = false;
+  if (initAutoLog && savedId != null && !await Network.isOnline()) {
+    initAutoLog = false;
+    autoLoginSkipped = true;
+  } else if (initAutoLog && savedId != null) {
     initUd = await UserManager.loadUser(savedId);
 
     // 기기 저장 sessionId와 Firestore의 activeSessionId 일치 여부 확인
@@ -65,21 +67,29 @@ void main() async {
     savedId: savedId,
     initUd: initUd,
     sessionMatchedOnBoot: sessionMatchedOnBoot,
+    autoLoginSkipped: autoLoginSkipped,
   ));
 }
-
+Future<void> _seedMockJobs() async {
+  try {
+    await JobRecommendationService.seedMockJobsToDb(overwriteExisting: false);
+  } catch (e) {
+    debugPrint('Mock job seeding skipped: $e');
+  }
+}
 class MyApp extends StatefulWidget {
   final bool initAutoLog;
   final String? savedId;
   final UserData? initUd;
   final bool sessionMatchedOnBoot;
-
+  final bool autoLoginSkipped;
   const MyApp({
     super.key,
     required this.initAutoLog,
     required this.savedId,
     this.initUd,
     this.sessionMatchedOnBoot = false,
+    this.autoLoginSkipped = false,
   });
 
   @override
@@ -133,6 +143,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       // id 저장은 되어있는데 uds에 없다면 null 할당
       ud = null;
       UserManager.currentUser = null;
+    }
+    if (widget.autoLoginSkipped) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scaffoldMessengerKey.currentState?.showSnackBar(
+          const SnackBar(
+            content: Text(
+                'No internet connection, so automatic login was skipped. Please check your Wi-Fi or mobile data.'),
+          ),
+        );
+      });
     }
   }
 
