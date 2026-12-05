@@ -168,7 +168,14 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_saving,
+      canPop: !_saving && pageCounter == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && !_saving && pageCounter > 0) {
+          setState(() {
+            pageCounter = pageCounter - 1;
+          });
+        }
+      },
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
