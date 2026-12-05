@@ -109,6 +109,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     unselectedLabelColor: Colors.black,
                     labelStyle: const TextStyle(fontWeight: FontWeight.bold),
                     splashFactory: NoSplash.splashFactory,
+                    //뒤에 네모 지우기
+                    overlayColor: const WidgetStatePropertyAll<Color?>(Colors.transparent),
 
                     // 배경을 둥근 모양으로
                     indicator: BoxDecoration(
