@@ -382,7 +382,7 @@ class _EditingScreenState extends State<EditingScreen> {
                                   letterSpacing: 0,
                                 ),
                                 decoration: const InputDecoration(
-                                  hintText: '자소서 문항과 내용을 자유롭게 붙여넣어 주세요.',
+                                  hintText: '자소서 문항과 내용을 자유롭게 붙여넣어 주세요. (최대 5000자)',
                                   hintStyle: TextStyle(
                                     color: Color(0xFF7D8798),
                                     fontSize: 16,

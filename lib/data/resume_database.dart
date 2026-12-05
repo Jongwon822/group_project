@@ -138,16 +138,25 @@ class ResumeDatabase {
   }
 
   // 면접 질문을 만들 때 선택한 자소서의 원문을 불러온다.
-  static Future<String> getResumeOriginalTextFromFirestore(
+  static Future<Map<String, dynamic>?> getResumeFromFirestore(
       String userId,
       String resumeId,
       ) async {
     final doc = await _runFirestore(
-          () => _resumeRef(userId, resumeId)
-          .get(const fs.GetOptions(source: fs.Source.server)),
+          () => _resumeRef(userId, resumeId).get(
+        const fs.GetOptions(source: fs.Source.server),
+      ),
     );
+    return doc.data();
+  }
 
-    final originalText = doc.data()?['original_text'] as String?;
+  static Future<String> getResumeOriginalTextFromFirestore(
+      String userId,
+      String resumeId,
+      ) async {
+    final saved = await getResumeFromFirestore(userId, resumeId);
+    final originalText = saved?['original_text'] as String?;
+
     if (originalText == null || originalText.trim().isEmpty) {
       throw StateError('저장된 자소서 원문이 없어요.');
     }

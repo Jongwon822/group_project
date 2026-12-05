@@ -210,6 +210,98 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     );
   }
 
+  void _openSavedResume() {
+    late final resumeFuture = ResumeDatabase.getResumeFromFirestore(
+      widget.userId,
+      widget.resumeId,
+    );
+
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            backgroundColor: Colors.white,
+            appBar: AppBar(
+              backgroundColor: Colors.white,
+              scrolledUnderElevation: 0,
+              centerTitle: true,
+              title: const Text(
+                '저장한 자소서',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              bottom: const TabBar(
+                labelColor: Color(0xFF4F46E5),
+                unselectedLabelColor: Color(0xFF646B78),
+                indicatorColor: Color(0xFF4F46E5),
+                dividerColor: Color(0xFFE5E7EE),
+                overlayColor: WidgetStatePropertyAll<Color?>(Colors.transparent),
+                splashFactory: NoSplash.splashFactory,
+                tabs: [
+                  Tab(text: '작성한 원문'),
+                  Tab(text: '첨삭 리포트'),
+                ],
+              ),
+            ),
+            body: SafeArea(
+              child: FutureBuilder<Map<String, dynamic>?>(
+                future: resumeFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    final error = snapshot.error;
+                    return Center(
+                      child: Text(
+                        error is NetworkException
+                            ? error.message
+                            : '자소서를 불러오지 못했어요.',
+                        textAlign: TextAlign.center,
+                      ),
+                    );
+                  }
+
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: Color(0xFF4F46E5)),
+                    );
+                  }
+
+                  final saved = snapshot.data;
+                  if (saved == null) {
+                    return const Center(
+                      child: Text('저장된 자소서를 찾을 수 없어요.'),
+                    );
+                  }
+
+                  return TabBarView(
+                    children: [
+                      for (final text in [
+                        saved['original_text'] as String?,
+                        saved['edited_text'] as String?,
+                      ])
+                        SingleChildScrollView(
+                          padding: const EdgeInsets.all(16),
+                          child: SelectableText(
+                            text == null || text.trim().isEmpty
+                                ? '저장된 내용이 없어요.'
+                                : text,
+                            style: const TextStyle(
+                              color: Colors.black,
+                              fontSize: 16,
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   //선택한 자소서로 AI 질문을 만든 뒤 면접 연습 화면을 연다.
   Future<void> _startPractice() async {
     if (_isGeneratingQuestions) return;
@@ -347,6 +439,13 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                         ? '면접 기록 $_interviewCount회'
                         : '$job · 면접 기록 $_interviewCount회',
                     style: const TextStyle(color: Color(0xFF646B78)),
+                  ),
+                  trailing: TextButton(
+                    onPressed: _isGeneratingQuestions ? null : _openSavedResume,
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF4F46E5),
+                    ),
+                    child: const Text('자소서 보기'),
                   ),
                 ),
               ),
