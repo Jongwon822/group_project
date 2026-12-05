@@ -189,6 +189,7 @@ class _EditingScreenState extends State<EditingScreen> {
               onPressed: isAnyLoading
                   ? null
                   : () {
+                FocusManager.instance.primaryFocus?.unfocus();
                 Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(builder: _editResult),
                 );
@@ -597,6 +598,7 @@ class _EditingScreenState extends State<EditingScreen> {
 
       _textController2.text = result; // 리스너를 통해 draftResult에도 자동 저장됨
 
+      FocusManager.instance.primaryFocus?.unfocus();
       Navigator.of(context).push<void>(
         MaterialPageRoute<void>(builder: _editResult),
       );
@@ -612,6 +614,7 @@ class _EditingScreenState extends State<EditingScreen> {
   }
 
   Future<void> _openSavedResumes() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     var isDeleting = false;
     var future = ResumeDatabase.getResumesFromFirestore(
       widget.ud.id,
@@ -737,7 +740,6 @@ class _EditingScreenState extends State<EditingScreen> {
                                   listContext,
                                   title: '저장한 자소서를 삭제할까요?',
                                   message: '‘$title’ 자소서와 연결된 면접 기록을 함께 삭제해요.',
-                                  actionLabel: '삭제',
                                 );
                                 if (!listContext.mounted || !confirmed || isDeleting) {
                                   return;
@@ -812,7 +814,6 @@ class _EditingScreenState extends State<EditingScreen> {
         message: savedReview.isEmpty
             ? '작성칸이 저장된 원문으로 바뀌고, 현재 첨삭 결과는 비워져요.'
             : '작성칸과 첨삭 결과를 저장한 자소서의 내용으로 바꿔요.',
-        actionLabel: '불러오기',
       );
       if (!mounted || !shouldReplace) return;
     }
@@ -833,53 +834,48 @@ class _EditingScreenState extends State<EditingScreen> {
       BuildContext context, {
         required String title,
         required String message,
-        required String actionLabel,
-        bool useYesNo = false,
       }) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        final yesButton = TextButton(
-          onPressed: () => Navigator.pop(dialogContext, true),
-          style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFF4F46E5),
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.black,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
           ),
-          child: Text(useYesNo ? 'Yes' : actionLabel),
-        );
-
-        final noButton = TextButton(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFF646B78),
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(
+            color: Colors.black,
+            fontSize: 14,
+            height: 1.5,
           ),
-          child: Text(useYesNo ? 'No' : '취소'),
-        );
-
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: Text(
-            title,
-            style: const TextStyle(
-              color: Colors.black,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Yes',
+              style: TextStyle(color: Color(0xFF4F46E5)),
             ),
           ),
-          content: Text(
-            message,
-            style: const TextStyle(
-              color: Colors.black,
-              fontSize: 14,
-              height: 1.5,
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'No',
+              style: TextStyle(color: Color(0xFF646B78)),
             ),
           ),
-          actions: useYesNo ? [yesButton, noButton] : [noButton, yesButton],
-        );
-      },
+        ],
+      ),
     );
 
     return confirmed == true;

@@ -158,6 +158,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
+                    requestFocus: false,
                     builder: (context) => EditingScreen(
                       ud: widget.ud,
                     ),
