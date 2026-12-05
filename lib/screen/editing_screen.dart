@@ -675,6 +675,16 @@ class _EditingScreenState extends State<EditingScreen> {
                         final title = resume['title'] as String? ?? '제목 없는 자소서';
                         final job = resume['job'] as String?;
 
+                        final savedAt = resume['created_at'] as int?;
+
+                        final subtitle = [
+                          if (job != null && job.trim().isNotEmpty) job,
+                          if (savedAt != null)
+                            MaterialLocalizations.of(context).formatShortDate(
+                              DateTime.fromMillisecondsSinceEpoch(savedAt),
+                            ),
+                        ].join(' · ');
+
                         return Card(
                           color: Colors.white,
                           elevation: 0,
@@ -704,10 +714,10 @@ class _EditingScreenState extends State<EditingScreen> {
                               title,
                               style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
-                            subtitle: job == null || job.isEmpty
+                            subtitle: subtitle.isEmpty
                                 ? null
                                 : Text(
-                              job,
+                              subtitle,
                               style: const TextStyle(color: Color(0xFF646B78)),
                             ),
                             trailing: Theme(

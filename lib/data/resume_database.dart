@@ -98,6 +98,8 @@ class ResumeDatabase {
           if (includeContent) ...{
             'original_text': doc.data()['original_text'],
             'edited_text': doc.data()['edited_text'],
+            'created_at': (doc.data()['created_at'] as fs.Timestamp?)
+                ?.millisecondsSinceEpoch,
           },
         },
     ];
