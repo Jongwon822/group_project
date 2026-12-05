@@ -6,6 +6,10 @@ import 'package:group_project/data/network.dart';
 import 'dart:convert';
 import 'package:group_project/data/open_router.dart';
 
+const _interviewTilePadding = EdgeInsets.symmetric(
+  horizontal: 16,
+  vertical: 8,
+);
 //임시데이터 넣어둠.
 //세부적인 디자인은 나중에 함
 //버튼모양같은것들 형식이 다 동일해서 만약 디자인 이걸로 고정하게되면 공통 함수로 뺌
@@ -108,15 +112,16 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
             return _tile(
               ListTile(
+                contentPadding: _interviewTilePadding,
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: const BoxDecoration(
                     color: Color(0xFFEEF2FF),
                     borderRadius: BorderRadius.all(Radius.circular(8)),
                   ),
-                  child: const Icon(
-                    Icons.description_outlined,
-                    color: Color(0xFF4F46E5),
+                  child: Icon(
+                    _resumeJobIcon(job),
+                    color: const Color(0xFF4F46E5),
                     size: 22,
                   ),
                 ),
@@ -319,15 +324,17 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
             //상단에 현재 선택한 자소서 타일
               _tile(
                 ListTile(
+                  contentPadding: _interviewTilePadding,
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: const Color(0xFFEEF2FF),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(
-                      Icons.description_outlined,
-                      color: Color(0xFF4F46E5),
+                    child: Icon(
+                      _resumeJobIcon(job),
+                      color: const Color(0xFF4F46E5),
+                      size: 22,
                     ),
                   ),
                   title: Text(
@@ -443,64 +450,91 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
 
         final sessionList = sessions.entries.toList();
 
-        return Align(
-          alignment: Alignment.topCenter,
-          child: _tile(
-            ListView.separated(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              itemCount: sessionList.length,
-              separatorBuilder: (context, index) => const Divider(
-                height: 1,
-                thickness: 1,
-                indent: 16,
-                endIndent: 16,
-                color: Color(0xFFE5E7EE),
-              ),
-              itemBuilder: (context, index) {
-                final session = sessionList[index];
-                final records = session.value;
+        return ListView.builder(
+          padding: EdgeInsets.zero,
+          itemCount: sessionList.length,
+          itemBuilder: (context, index) {
+            final session = sessionList[index];
+            final records = session.value;
 
-                return ExpansionTile(
-                  key: PageStorageKey<String>(session.key),
-                  tilePadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
+            final date = _interviewDate(
+              context,
+              records.first['created_at'] as int,
+            );
+
+            return _tile(
+              ListTile(
+                contentPadding: _interviewTilePadding,
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFEEF2FF),
+                    borderRadius: BorderRadius.all(Radius.circular(8)),
                   ),
-                  shape: const Border(),
-                  collapsedShape: const Border(),
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEEF2FF),
-                      borderRadius: BorderRadius.circular(8),
+                  child: const Icon(
+                    Icons.calendar_today_outlined,
+                    color: Color(0xFF4F46E5),
+                    size: 22,
+                  ),
+                ),
+                title: Text(
+                  date,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => _buildSessionReview(date, records),
                     ),
-                    child: const Icon(
-                      Icons.calendar_today_outlined,
-                      color: Color(0xFF4F46E5),
-                      size: 22,
-                    ),
-                  ),
-                  title: Text(
-                    _interviewDate(context, records.first['created_at'] as int),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  children: [
-                    for (final row in records)
-                      ListTile(
-                        title: Text('${row['question_no']}. ${row['question']}'),
-                        subtitle: Text(
-                          '내 답변\n${row['answer']}\n\n'
-                              '피드백\n${row['feedback']}',
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
+                  );
+                },
+              ),
+            );
+          },
         );
       },
+    );
+  }
+
+  Widget _buildSessionReview(
+      String date,
+      List<Map<String, Object?>> records,
+      ) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        centerTitle: true,
+        title: const Text('면접 기록 상세'),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              widget.title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(date),
+            const SizedBox(height: 16),
+            for (final row in records)
+              _tile(
+                ListTile(
+                  contentPadding: _interviewTilePadding,
+                  title: Text('${row['question_no']}. ${row['question']}'),
+                  subtitle: SelectableText(
+                    '내 답변\n${row['answer']}\n\n'
+                        'AI 피드백\n${row['feedback']}',
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1018,5 +1052,27 @@ Widget _tile(Widget child) {
     clipBehavior: Clip.antiAlias,
     child: child,
   );
+}
+
+//직군에따라 다른 아이콘
+IconData _resumeJobIcon(String? job) {
+  const icons = <String, IconData>{
+    '경영·기획': Icons.assignment_outlined,
+    '마케팅': Icons.track_changes_outlined,
+    '영업': Icons.handshake_outlined,
+    '인사': Icons.groups_outlined,
+    '재무·회계': Icons.calculate_outlined,
+    '홍보·광고': Icons.campaign_outlined,
+    '교육': Icons.school_outlined,
+    '소프트웨어': Icons.computer_outlined,
+    '데이터 분석': Icons.bar_chart_outlined,
+    'AI': Icons.auto_awesome_outlined,
+    '반도체': Icons.memory_outlined,
+    '전자정보': Icons.sensors_outlined,
+    '기계': Icons.precision_manufacturing_outlined,
+    '바이오': Icons.biotech_outlined,
+  };
+
+  return icons[job?.trim()] ?? Icons.description_outlined;
 }
 
