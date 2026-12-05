@@ -48,24 +48,79 @@ class _EditingScreenState extends State<EditingScreen> {
   void initState() {
     super.initState();
 
-    //복원
-    //이전 직군이 관심목록에 있으면 그걸로, 없으면 맨 위에껄로
-    _itemList = widget.ud.userSettings.jobs;
-
-    final draftJob = widget.ud.draftJob;
-    _selectedJob = _itemList.contains(draftJob)
-        ? draftJob
+    final user = widget.ud;
+    _itemList = user.userSettings.jobs;
+    _selectedJob = _itemList.contains(user.draftJob)
+        ? user.draftJob
         : (_itemList.isEmpty ? null : _itemList.first);
 
-    _textController1.text = widget.ud.draftEssay;
-    _textController2.text = widget.ud.draftResult;
-
-    //내용변경시 임시저장
     _textController1.addListener(() {
-      widget.ud.draftEssay = _textController1.text;
+      user.draftEssay = _textController1.text;
     });
     _textController2.addListener(() {
-      widget.ud.draftResult = _textController2.text;
+      user.draftResult = _textController2.text;
+    });
+
+    if (user.draftEssay.trim().isEmpty) {
+      _textController2.text = user.draftResult;
+      return;
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        _askToContinueDraft();
+      }
+    });
+  }
+
+  Future<void> _askToContinueDraft() async {
+    final continueDraft = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Text('이어서 작성할까요?'),
+        content: const Text(
+          '이전에 작성하던 자소서가 있어요. 새로 작성하면 이전 초안이 지워져요.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('새로 작성'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF4F46E5),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('이어 작성'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+
+    if (continueDraft == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+
+    if (!continueDraft) {
+      widget.ud.draftEssay = '';
+      widget.ud.draftResult = '';
+      resetAll();
+      return;
+    }
+
+    setState(() {
+      _textController1.text = widget.ud.draftEssay;
+      _textController2.text = widget.ud.draftResult;
     });
   }
 
@@ -139,10 +194,14 @@ class _EditingScreenState extends State<EditingScreen> {
           IconButton(
             onPressed: isAnyLoading ? null : _openSavedResumes,
             tooltip: '저장한 자소서 목록',
-            icon: const Icon(Icons.bookmark_outline),
+            icon: Transform.translate(
+              offset: const Offset(-4, 0),
+              child: const Icon(Icons.bookmark_outline),
+            ),
             style: IconButton.styleFrom(
               foregroundColor: const Color(0xFF4F46E5),
               backgroundColor: Colors.transparent,
+              hoverColor: Colors.transparent,
             ),
           ),
         ],
@@ -178,7 +237,7 @@ class _EditingScreenState extends State<EditingScreen> {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEEEDFF),
+                              color: const Color(0xFFEEF2FF),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Icon(
@@ -730,28 +789,36 @@ class _EditingScreenState extends State<EditingScreen> {
     final savedJob = selected['job'] as String?;
     final nextJob = _itemList.contains(savedJob) ? savedJob : _selectedJob;
 
-    if (_textController1.text == original && _selectedJob == nextJob) return;
+    final savedReview = (selected['edited_text'] as String? ?? '').trim();
 
-    // 작성 중인 글이나 첨삭 결과가 있을 때만 교체 여부를 묻는다.
+    if (_textController1.text == original &&
+        _selectedJob == nextJob &&
+        _textController2.text == savedReview) {
+      return;
+    }
+
     if (_textController1.text.trim().isNotEmpty ||
         _textController2.text.trim().isNotEmpty) {
       final shouldReplace = await _confirmResumeAction(
         context,
         title: '저장한 자소서를 불러올까요?',
-        message: '작성칸이 저장된 원문으로 바뀌고, 현재 첨삭 결과는 비워져요.',
+        message: savedReview.isEmpty
+            ? '작성칸이 저장된 원문으로 바뀌고, 현재 첨삭 결과는 비워져요.'
+            : '작성칸과 첨삭 결과를 저장한 자소서의 내용으로 바꿔요.',
         actionLabel: '불러오기',
       );
       if (!mounted || !shouldReplace) return;
     }
 
     setState(() {
-      _textController1.text = original;
       _selectedJob = nextJob;
       widget.ud.draftJob = nextJob ?? '';
+      widget.ud.draftEssay = original;
+      _textController1.text = original;
 
-      _textController2.clear();
-      widget.ud.draftResultEssay = null;
-      widget.ud.draftResultJob = null;
+      widget.ud.draftResultEssay = savedReview.isEmpty ? null : original;
+      widget.ud.draftResultJob = savedReview.isEmpty ? null : savedJob;
+      _textController2.text = savedReview;
     });
   }
 

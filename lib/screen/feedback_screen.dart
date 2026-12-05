@@ -221,7 +221,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
         builder: (_) => DefaultTabController(
           length: 2,
           child: Scaffold(
-            backgroundColor: Colors.white,
+            backgroundColor: const Color(0xFFF7F8FC),
             appBar: AppBar(
               backgroundColor: Colors.white,
               scrolledUnderElevation: 0,
@@ -230,17 +230,37 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                 '저장한 자소서',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
-              bottom: const TabBar(
-                labelColor: Color(0xFF4F46E5),
-                unselectedLabelColor: Color(0xFF646B78),
-                indicatorColor: Color(0xFF4F46E5),
-                dividerColor: Color(0xFFE5E7EE),
-                overlayColor: WidgetStatePropertyAll<Color?>(Colors.transparent),
-                splashFactory: NoSplash.splashFactory,
-                tabs: [
-                  Tab(text: '작성한 원문'),
-                  Tab(text: '첨삭 리포트'),
-                ],
+              bottom: const PreferredSize(
+                preferredSize: Size.fromHeight(64),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border(
+                      bottom: BorderSide(color: Color(0xFFE5E7EE)),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      dividerColor: Colors.transparent,
+                      labelColor: Colors.white,
+                      unselectedLabelColor: Colors.black,
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      indicator: BoxDecoration(
+                        color: Colors.black,
+                        borderRadius: BorderRadius.all(Radius.circular(24)),
+                      ),
+                      overlayColor: WidgetStatePropertyAll<Color?>(Colors.transparent),
+                      splashFactory: NoSplash.splashFactory,
+                      tabs: [
+                        Tab(text: '첨삭 리포트'),
+                        Tab(text: '작성한 원문'),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
             body: SafeArea(
@@ -272,26 +292,36 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                     );
                   }
 
-                  return TabBarView(
-                    children: [
-                      for (final text in [
-                        saved['original_text'] as String?,
-                        saved['edited_text'] as String?,
-                      ])
-                        SingleChildScrollView(
-                          padding: const EdgeInsets.all(16),
-                          child: SelectableText(
-                            text == null || text.trim().isEmpty
-                                ? '저장된 내용이 없어요.'
-                                : text,
-                            style: const TextStyle(
-                              color: Colors.black,
-                              fontSize: 16,
-                              height: 1.5,
+                  return Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(color: Colors.grey.shade200),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: TabBarView(
+                        children: [
+                          for (final text in [
+                            saved['edited_text'] as String?,
+                            saved['original_text'] as String?,
+                          ])
+                            SingleChildScrollView(
+                              padding: const EdgeInsets.all(16),
+                              child: SelectableText(
+                                text == null || text.trim().isEmpty
+                                    ? '저장된 내용이 없어요.'
+                                    : text,
+                                style: const TextStyle(
+                                  color: Colors.black,
+                                  fontSize: 16,
+                                  height: 1.5,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                    ],
+                        ],
+                      ),
+                    ),
                   );
                 },
               ),
@@ -618,25 +648,47 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 2,
+        shadowColor: Colors.black26,
         centerTitle: true,
-        title: const Text('면접 기록 상세',style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-        ),),
+        title: const Text(
+          '면접 기록 상세',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(76),
+          child: SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(date),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           children: [
-            Text(
-              widget.title,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            Text(date),
-            const SizedBox(height: 16),
             for (final row in records)
               _tile(
                 Padding(
