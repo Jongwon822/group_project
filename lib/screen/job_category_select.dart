@@ -193,20 +193,26 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
                 children: [
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: IconButton(
-                        onPressed: _saving
-                            ? null
-                            : () {
-                                if (pageCounter > 0) {
-                                  setState(() {
-                                    pageCounter = pageCounter - 1;
-                                  });
-                                }
-                              },
-                        icon: const Icon(
-                          Icons.arrow_back,
-                          size: 30,
-                        )),
+                    child: Visibility(
+                      visible: pageCounter > 0,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: IconButton(
+                          onPressed: _saving
+                              ? null
+                              : () {
+                            if (pageCounter > 0) {
+                              setState(() {
+                                pageCounter = pageCounter - 1;
+                              });
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.arrow_back,
+                            size: 30,
+                          )),
+                    ),
                   ),
                   Center(
                       // 시작하기전 단계를 여러 단계로 구분할거면 이거 색깔 바꿔가면서 표시

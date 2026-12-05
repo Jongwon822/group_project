@@ -54,9 +54,46 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
     setState(() => _companies.add(v));
   }
 
-  void _resetJobs() {
-    // jabcategory와 연결
+  Future<void> _resetJobs() async {// jabcategory와 연결
+    if (_humanitiesJobs.isEmpty && _scienceJobs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No job categories are selected.')),
+      );
+      return;
+    }
+
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Text('Reset Job Categories'),
+        content: const Text(
+            'All selected job categories will be cleared.\nChanges are applied only after you save.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Reset', style: TextStyle(color: _blue)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _humanitiesJobs.clear();
+      _scienceJobs.clear();
+    });
   }
+
+
 
   @override
   void initState() {
