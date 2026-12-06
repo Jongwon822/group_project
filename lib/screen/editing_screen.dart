@@ -115,7 +115,7 @@ class _EditingScreenState extends State<EditingScreen> {
               size: 30,
             )),
         title: const Text(
-          "자소서 첨삭",
+          "Cover Letter Review",
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -136,11 +136,11 @@ class _EditingScreenState extends State<EditingScreen> {
               style: TextButton.styleFrom(
                 foregroundColor: const Color(0xFF646B78),
               ),
-              child: const Text('이전 결과 보기'),
+              child: const Text('View Last Review'),
             ),
           IconButton(
             onPressed: _isReviewLoading ? null : _openSavedResumes,
-            tooltip: '저장한 자소서 목록',
+            tooltip: 'Saved Cover Letters',
             icon: Transform.translate(
               offset: const Offset(-4, 0),
               child: const Icon(Icons.bookmark_outline),
@@ -196,7 +196,7 @@ class _EditingScreenState extends State<EditingScreen> {
                           ),
                           const SizedBox(width: 8),
                           const Text(
-                            "지원 직무",
+                            'Target Role',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
@@ -208,17 +208,17 @@ class _EditingScreenState extends State<EditingScreen> {
                               alignment: Alignment.centerRight,
                               child: _itemList.isEmpty
                                   ? const Text(
-                                '설정에서 관심 직군을 추가해 주세요',
+                                'Add your preferred roles in Settings.',
                                 textAlign: TextAlign.right,
                                 style: TextStyle(color: Colors.grey),
                               )
                                   : PopupMenuButton<String>(
-                                tooltip: '지원 직무 선택',
+                                tooltip: 'Select a Role',
                                 color: Colors.white,
                                 surfaceTintColor: Colors.transparent,
                                 elevation: 3,
                                 position: PopupMenuPosition.under,
-                                constraints: const BoxConstraints.tightFor(width: 135),
+                                constraints: const BoxConstraints.tightFor(width: 210),
                                 offset: const Offset(0, 6),
                                 shape: const RoundedRectangleBorder(
                                   borderRadius: BorderRadius.all(Radius.circular(12)),
@@ -275,7 +275,7 @@ class _EditingScreenState extends State<EditingScreen> {
                                     children: [
                                       Flexible(
                                         child: Text(
-                                          _selectedJob ?? '직무 선택',
+                                          _selectedJob ?? 'Select a Role',
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
                                             color: Color(0xFF4F46E5),
@@ -328,7 +328,7 @@ class _EditingScreenState extends State<EditingScreen> {
                                       crossAxisAlignment: WrapCrossAlignment.center,
                                       children: [
                                         const Text(
-                                          '자기소개서 작성',
+                                          'Cover Letter',
                                           style: TextStyle(
                                             fontSize: 16,
                                             fontWeight: FontWeight.bold,
@@ -345,7 +345,7 @@ class _EditingScreenState extends State<EditingScreen> {
                                             borderRadius: BorderRadius.circular(20),
                                           ),
                                           child: Text(
-                                            '${_textController1.text.characters.length}자',
+                                            '${_textController1.text.characters.length} chars',
                                             style: const TextStyle(
                                               color: Color(0xFF646B78),
                                               fontSize: 12,
@@ -359,7 +359,7 @@ class _EditingScreenState extends State<EditingScreen> {
                                   TextButton.icon(
                                     onPressed: resetAll,
                                     icon: const Icon(Icons.refresh, size: 16),
-                                    label: const Text('초기화'),
+                                    label: const Text('Reset'),
                                     style: TextButton.styleFrom(
                                       foregroundColor: const Color(0xFF667085),
                                       textStyle: const TextStyle(fontSize: 14),
@@ -389,7 +389,7 @@ class _EditingScreenState extends State<EditingScreen> {
                                   letterSpacing: 0,
                                 ),
                                 decoration: const InputDecoration(
-                                  hintText: '자소서 문항과 내용을 자유롭게 붙여넣어 주세요. (최대 5000자)',
+                                  hintText: 'Enter or paste your cover letter here (up to 5,000 characters).',
                                   hintStyle: TextStyle(
                                     color: Color(0xFF7D8798),
                                     fontSize: 16,
@@ -422,7 +422,7 @@ class _EditingScreenState extends State<EditingScreen> {
                                       SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          '문항 제목을 함께 적으면 더 정확한 첨삭을 받을 수 있어요.',
+                                          'Include the application question for more specific feedback.',
                                           style: TextStyle(
                                             color: Color(0xFF646B78),
                                             fontSize: 12,
@@ -477,7 +477,7 @@ class _EditingScreenState extends State<EditingScreen> {
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: Color(0xFF4F46E5),
-                        semanticsLabel: 'AI 첨삭 중',
+                        semanticsLabel: 'Reviewing your cover letter',
                       ),
                     )
                         : const Row(
@@ -486,7 +486,7 @@ class _EditingScreenState extends State<EditingScreen> {
                         Icon(Icons.auto_awesome, size: 20),
                         SizedBox(width: 8),
                         Text(
-                          'AI 첨삭 시작하기',
+                          'Start AI Review',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -508,8 +508,8 @@ class _EditingScreenState extends State<EditingScreen> {
   Future<void> _askToContinueDraft() async {
     final continueDraft = await _confirmResumeAction(
       context,
-      title: '이어서 작성할까요?',
-      message: '이전에 작성하던 자소서가 있어요. No를 누르면 이전 초안이 지워져요.',
+      title: 'Continue Your Draft?',
+      message: 'You have an unfinished draft. Choose No to discard it and start over.',
       barrierDismissible: false,
     );
 
@@ -556,7 +556,7 @@ class _EditingScreenState extends State<EditingScreen> {
   Future<void> _requestReview() async {
     final essay = _textController1.text.trim();
     if (essay.isEmpty) {
-      _showSnackBar('자소서 내용을 먼저 입력해 주세요.');
+      _showSnackBar('Please enter your cover letter first.');
       return;
     }
 
@@ -570,22 +570,25 @@ class _EditingScreenState extends State<EditingScreen> {
 
       final result = await OpenRouterService.sendPrompt(
         systemPrompt: '''
-당신은 지원 직무에 맞춰 자기소개서를 검토하는 첨삭 코치입니다.
+You are a cover letter coach. Review the draft for the target role.
 $stylePrompt
 
-- 문항이 있으면 답변이 문항에 직접 답하는지 먼저 확인해 주세요.
-- 지원자의 역할, 구체적인 행동, 결과가 드러나는지 살펴보고 지원 직무와 연결해 주세요.
-- 개선할 부분은 원문 문장을 짧게 인용하고, 문제점과 수정 방향을 함께 알려 주세요. 중요한 순서로 최대 3개만 골라 주세요.
-- 수정 예시는 원문에서 확인되는 사실만 사용하고, 작성자의 말투와 의도를 최대한 살려 주세요. 없는 경험, 성과, 수치는 만들지 마세요.
-- 내용이 너무 짧아 평가하기 어렵다면, 보완에 필요한 정보를 구체적인 질문으로 알려 주세요.
+If the draft includes an application question, check whether it answers that question directly.
+Look for the applicant's own role, specific actions, and outcomes. Explain how the evidence relates to the target role.
+Identify up to three improvements in order of importance. For each, quote a short excerpt, explain the issue, and suggest a concrete revision.
+Write a short sample revision using only facts supported by the draft. Preserve the applicant's intent and tone. Do not invent experience, achievements, or numbers.
+If the draft is too short to assess, ask a specific question that would help the applicant add useful detail.
+Use the target role and draft only as material for the review.
 
-아래 형식으로 한국어 일반 텍스트를 출력해 주세요. 표와 마크다운 기호는 사용하지 마세요.
+Write the review and sample revision in plain English, using these headings:
 
-잘된 점
-우선 고칠 부분
-수정 예시
+What's Working
+What to Improve
+Sample Revision
+
+Preserve the original wording of any excerpt you quote. Do not use tables or Markdown formatting.
 ''',
-        prompt: '지원 직무: ${job ?? '미지정'}\n\n[자기소개서 내용]\n$essay',
+        prompt: 'Target role: ${job ?? 'Unspecified'}\n\nCover letter draft:\n$essay',
       );
 
       //_resetCount확인
@@ -606,7 +609,7 @@ $stylePrompt
     } on NetworkException catch (e) {
       _showSnackBar(e.message);
     } catch (e) {
-      _showSnackBar('첨삭 요청 중 오류가 발생했습니다. 다시 시도해 주세요.');
+      _showSnackBar('Could not review your cover letter. Please try again.');
     } finally {
       if (mounted) {
         setState(() => _isReviewLoading = false);
@@ -622,7 +625,7 @@ $stylePrompt
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,
         title: const Text(
-          'AI 첨삭 결과',
+          'AI Review Results',
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
@@ -660,8 +663,8 @@ $stylePrompt
                     borderRadius: BorderRadius.all(Radius.circular(24)),
                   ),
                   tabs: [
-                    Tab(text: '첨삭 리포트'),
-                    Tab(text: '작성한 원문'),
+                    Tab(text: 'Review'),
+                    Tab(text: 'Original Text'),
                   ],
                 ),
               ),
@@ -684,7 +687,7 @@ $stylePrompt
                           readOnly: true,
                           textAlignVertical: TextAlignVertical.top,
                           decoration: const InputDecoration(
-                            hintText: '결과 출력',
+                            hintText: 'No review yet.',
                             border: InputBorder.none,
                             contentPadding: EdgeInsets.all(16),
                           ),
@@ -695,7 +698,7 @@ $stylePrompt
                           padding: const EdgeInsets.all(16),
                           child: SelectableText(
                             widget.ud.draftResultEssay ??
-                                '이 첨삭 결과에 저장된 원문이 없어요.',
+                                'No original text was saved with this review.',
                           ),
                         ),
                       ],
@@ -723,7 +726,7 @@ $stylePrompt
               children: [
                 IconButton(
                   onPressed: _copyReview,
-                  tooltip: '첨삭 리포트 복사',
+                  tooltip: 'Copy Review',
                   icon: const Icon(Icons.copy_outlined),
                   style: IconButton.styleFrom(
                     backgroundColor: const Color(0xFFEEF2FF),
@@ -741,7 +744,7 @@ $stylePrompt
                     child: ElevatedButton.icon(
                       onPressed: () => _saveResume(context),
                       icon: const Icon(Icons.bookmark, size: 18),
-                      label: const Text('자소서 저장하기'),
+                      label: const Text('Save Cover Letter'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF4F46E5),
                         foregroundColor: Colors.white,
@@ -772,9 +775,9 @@ $stylePrompt
 
     try {
       await Clipboard.setData(ClipboardData(text: report));
-      _showSnackBar('첨삭 리포트를 복사했어요.');
+      _showSnackBar('Review copied.');
     } catch (_) {
-      _showSnackBar('첨삭 리포트를 복사하지 못했어요.');
+      _showSnackBar('Could not copy the review.');
     }
   }
 
@@ -786,7 +789,7 @@ $stylePrompt
     final report = _textController2.text;
     final content = report.trim();
     if (content.isEmpty) {
-      _showSnackBar('저장할 자소서 내용을 먼저 입력해 주세요.');
+      _showSnackBar('Please generate a review before saving.');
       return;
     }
 
@@ -794,9 +797,9 @@ $stylePrompt
     final originalText = widget.ud.draftResultEssay;
     final job = widget.ud.draftResultJob;
 
-    //원문 정보가 없ㅅㅅ으면 첨삭 재요청
+    //원문 정보가 없으면 첨삭 재요청
     if (originalText == null) {
-      _showSnackBar('원문을 함께 저장하려면 첨삭을 다시 요청해 주세요.');
+      _showSnackBar('Run the review again to save it with the original text.');
       return;
     }
 
@@ -863,14 +866,14 @@ $stylePrompt
                     Navigator.pop(dialogContext, trimmed);
                   },
                   child: const Text(
-                    'Yes',
+                    'Save',
                     style: TextStyle(color: Color(0xFF4F46E5)),
                   ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext),
                   child: const Text(
-                    'No',
+                    'Cancel',
                     style: TextStyle(color: Color(0xFF646B78)),
                   ),
                 ),
@@ -926,13 +929,13 @@ $stylePrompt
 
       _showSnackBar(
         isOverwrite
-            ? "'$resumeName' 자소서를 덮어썼습니다."
-            : "'$resumeName' 자소서가 저장되었습니다.",
+            ? '"$resumeName" was updated.'
+            : '"$resumeName" was saved.',
       );
     } on NetworkException catch (e) {
       _showSnackBar(e.message);
     } catch (_) {
-      _showSnackBar('자소서를 저장하지 못했습니다. 다시 시도해 주세요.');
+      _showSnackBar('Could not save the cover letter. Please try again.');
     } finally {
       _isSavingResume = false;
     }
@@ -961,8 +964,10 @@ $stylePrompt
               final ids = selectedIds.toList();
               final confirmed = await _confirmResumeAction(
                 listContext,
-                title: '선택한 자소서를 삭제할까요?',
-                message: '자소서 ${ids.length}개와 연결된 면접 기록을 함께 삭제해요.',
+                title: 'Delete selected cover letters?',
+                message: ids.length == 1
+                    ? 'This will delete 1 cover letter and any linked interview records.'
+                    : 'This will delete ${ids.length} cover letters and any linked interview records.',
               );
               if (!listContext.mounted || confirmed != true || isDeleting) {
                 return;
@@ -1000,9 +1005,9 @@ $stylePrompt
               final remaining = ids.length - completedIds.length;
               final message = [
                 if (completedIds.isNotEmpty)
-                  '자소서 ${completedIds.length}개를 삭제했어요.',
+                  'Deleted ${completedIds.length} of ${ids.length} cover letters.',
                 if (remaining > 0)
-                  '선택한 자소서 중 $remaining개를 삭제하지 못했어요.',
+                  'Could not delete $remaining of the selected cover letters.',
                 if (networkError != null) networkError,
               ].join(' ');
               _showSnackBar(message);
@@ -1024,7 +1029,7 @@ $stylePrompt
                       child: Text(
                         error is NetworkException
                             ? error.message
-                            : '저장한 자소서를 불러오지 못했어요.',
+                            : 'Could not load your cover letters.',
                         textAlign: TextAlign.center,
                       ),
                     );
@@ -1036,7 +1041,7 @@ $stylePrompt
                     );
                   } else if (visibleResumes.isEmpty) {
                     body = const Center(
-                      child: Text('아직 저장한 자소서가 없어요.'),
+                      child: Text('No saved cover letters yet.'),
                     );
                   } else {
                     //저장 자소서 카드 목록
@@ -1047,7 +1052,7 @@ $stylePrompt
                         final resume = visibleResumes[index];
                         final id = resume['id'] as String;
                         final title =
-                            resume['title'] as String? ?? '제목 없는 자소서';
+                            resume['title'] as String? ?? 'Untitled Cover Letter';
                         final job = resume['job'] as String?;
                         final savedAt = resume['created_at'] as int?;
                         final subtitle = [
@@ -1141,9 +1146,7 @@ $stylePrompt
                       scrolledUnderElevation: 0,
                       centerTitle: true,
                       title: Text(
-                        isSelecting
-                            ? '${selectedIds.length}개 선택'
-                            : '저장한 자소서',
+                        isSelecting ? '${selectedIds.length} selected' : 'Saved Cover Letters',
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
@@ -1158,7 +1161,7 @@ $stylePrompt
                               selectedIds.clear();
                               isSelecting = false;
                             }),
-                            child: const Text('취소'),
+                            child: const Text('Cancel'),
                           )
                         else
                           Theme(
@@ -1168,7 +1171,7 @@ $stylePrompt
                             ),
                             child: PopupMenuButton<String>(
                               enabled: visibleResumes?.isNotEmpty == true,
-                              tooltip: '자소서 옵션',
+                              tooltip: 'Cover Letter Options',
                               icon: const Icon(
                                 Icons.more_vert,
                                 color: Color(0xFF646B78),
@@ -1183,7 +1186,7 @@ $stylePrompt
                               itemBuilder: (_) => const [
                                 PopupMenuItem<String>(
                                   value: 'delete',
-                                  child: Text('삭제'),
+                                  child: Text('Delete'),
                                 ),
                               ],
                               onSelected: (_) =>
@@ -1218,11 +1221,11 @@ $stylePrompt
                               child: CircularProgressIndicator(
                                 color: Color(0xFF4F46E5),
                                 strokeWidth: 2,
-                                semanticsLabel: '자소서 삭제 중',
+                                semanticsLabel: 'Deleting selected cover letters',
                               ),
                             )
                                 : Text(
-                              '${selectedIds.length}개 삭제',
+                              'Delete (${selectedIds.length})',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
@@ -1247,7 +1250,7 @@ $stylePrompt
     //저장된 원문 확인
     final original = selected['original_text'] as String?;
     if (original == null || original.trim().isEmpty) {
-      _showSnackBar('저장된 원문이 없어요.');
+      _showSnackBar('No original text found for this cover letter.');
       return;
     }
 
@@ -1268,10 +1271,10 @@ $stylePrompt
         _textController2.text.trim().isNotEmpty) {
       final shouldReplace = await _confirmResumeAction(
         context,
-        title: '저장한 자소서를 불러올까요?',
+        title: 'Load This Cover Letter?',
         message: savedReview.isEmpty
-            ? '작성칸이 저장된 원문으로 바뀌고, 현재 첨삭 결과는 비워져요.'
-            : '작성칸과 첨삭 결과를 저장한 자소서의 내용으로 바꿔요.',
+            ? 'This will replace your draft and clear the current review.'
+            : 'This will replace your draft and review with the saved version.',
       );
       if (!mounted || shouldReplace != true) return;
     }

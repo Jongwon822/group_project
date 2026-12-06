@@ -26,14 +26,19 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
   int pageCounter = 0;
   bool _saving = false;
 
+  //기본 직무명 영어 변환 및 문과·이과 중복 확인 후 관심 직무 추가
   void _addJob(List<String> target, String v) {
-    if (_humanitiesJobs.contains(v) || _scienceJobs.contains(v)) {
+    final job = jobDisplayName(v);
+    if (job == null) return;
+
+    if (_humanitiesJobs.contains(job) || _scienceJobs.contains(job)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('"$v" is already added.')),
+        SnackBar(content: Text('"$job" is already added.')),
       );
       return;
     }
-    setState(() => target.add(v));
+
+    setState(() => target.add(job));
   }
 
   @override

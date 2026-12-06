@@ -1,13 +1,7 @@
-/*
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-*/
-
 import 'package:cloud_firestore/cloud_firestore.dart' as fs;
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:group_project/data/network.dart';
-
+import 'package:group_project/data/job_presets.dart';
 
 //혹시 db파일 열어보고싶으면 VS Code에 SQLite Viewer 설치하면됨
 //editing screen에서 자소서 저장하면 resumes 테이블에 추가됨
@@ -38,7 +32,7 @@ class ResumeDatabase {
     final resumes = owner.collection('resumes');
 
     final values = <String, Object?>{
-      'job': job,
+      'job': jobDisplayName(job),
       'original_text': originalText,
       'edited_text': editedText,
     };
@@ -93,7 +87,7 @@ class ResumeDatabase {
         {
           'id': doc.id,
           'title': doc.data()['title'],
-          'job': doc.data()['job'],
+          'job': jobDisplayName(doc.data()['job'] as String?),
           'interview_count': doc.data()['interview_count'] ?? 0,
           if (includeContent) ...{
             'original_text': doc.data()['original_text'],

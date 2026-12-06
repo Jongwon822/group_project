@@ -4,11 +4,12 @@ import 'dart:math' hide log;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:group_project/data/network.dart';
+import 'package:group_project/data/job_presets.dart';
 
 enum FeedbackStyle {
-  soft('부드럽게', '격려하는 어조로, 좋은 점을 먼저 짚어 주세요.'),
-  normal('보통', '균형 잡힌 어조로 피드백해 주세요.'),
-  strict('꼼꼼하게', '약점을 구체적으로 지적하고 개선안을 제시해 주세요.');
+  soft('Supportive', 'Use an encouraging tone and highlight strengths first.'),
+  normal('Balanced', 'Give balanced feedback on strengths and areas for improvement.'),
+  strict('Detailed', 'Point out specific weaknesses and suggest practical ways to improve.');
 
   const FeedbackStyle(this.label, this.promptText);
 
@@ -247,15 +248,27 @@ class UserSettings {
       };
 
   // UserSettings로 변환
+  //기존 직무명을 영어로 변환하고 중복 제거
   factory UserSettings.fromJson(Map<String, dynamic> json) {
+    final humanities = List<String>.from(json['humanitiesJobs'] ?? [])
+        .map(jobDisplayName)
+        .whereType<String>()
+        .toSet();
+
+    final science = List<String>.from(json['scienceJobs'] ?? [])
+        .map(jobDisplayName)
+        .whereType<String>()
+        .toSet()
+        .difference(humanities);
+
     return UserSettings(
       firstSetting: json['firstSetting'] as bool? ?? false,
       feedbackStyle: FeedbackStyle.values.firstWhere(
-        (e) => e.name == json['feedbackStyle'],
+            (e) => e.name == json['feedbackStyle'],
         orElse: () => FeedbackStyle.soft,
       ),
-      humanitiesJobs: List<String>.from(json['humanitiesJobs'] ?? []),
-      scienceJobs: List<String>.from(json['scienceJobs'] ?? []),
+      humanitiesJobs: humanities.toList(),
+      scienceJobs: science.toList(),
       companies: List<String>.from(json['companies'] ?? []),
     );
   }
@@ -279,7 +292,7 @@ class UserData {
 
   //임시저장(앱 껐다키면 초기화 / 껐다켜도 유지되게 ?)
   // 아직 load, save에 반영되지 않은 사항임, 코드 추가 필요
-  String draftJob = '마케팅';
+  String draftJob = 'Marketing';
   String draftEssay = '';
   String draftResult = '';
 
