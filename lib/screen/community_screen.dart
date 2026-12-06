@@ -549,10 +549,17 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
   bool _sending = false; // 댓글 전송 중 중복 클릭 방지
 
   // 목록 화면과 같은 이유로 스트림은 한 번만 만든다
-  late final Stream<Post?> _postStream =
-      CommunityManager.postStream(widget.postId);
-  late final Stream<List<Comment>> _commentsStream =
-      CommunityManager.commentsStream(widget.postId);
+  late Stream<Post?> _postStream =
+  CommunityManager.postStream(widget.postId);
+  late Stream<List<Comment>> _commentsStream =
+  CommunityManager.commentsStream(widget.postId);
+
+  void _reload() {
+    setState(() {
+      _postStream = CommunityManager.postStream(widget.postId);
+      _commentsStream = CommunityManager.commentsStream(widget.postId);
+    });
+  }
 
   @override
   void dispose() {
@@ -675,7 +682,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
           final err = snapshot.error;
           final msg =
               err is NetworkException ? err.message : "Couldn't load posts.";
-          return _buildMessageScaffold(msg);
+          return _buildMessageScaffold(msg, onRetry: _reload);
         }
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
@@ -759,11 +766,30 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
   }
 
   // 에러이거나 삭제된 글일 때 보여 줄 화면
-  Widget _buildMessageScaffold(String message) {
+  Widget _buildMessageScaffold(String message, {VoidCallback? onRetry}) {
     return Scaffold(
       appBar: AppBar(backgroundColor: Colors.white, scrolledUnderElevation: 0),
       body: Center(
-        child: Text(message, style: const TextStyle(color: Colors.grey)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.grey),
+              ),
+              if (onRetry != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: onRetry,
+                  child: const Text('Try again'),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
