@@ -30,6 +30,13 @@ Firestore 문서 경로
 
 //AI 사용 코드
 
+// 자소서 저장 결과와 확인창 종류
+enum ResumeSaveResult {
+  created,
+  replaced,
+  needsReplacementConfirmation,
+}
+
 class ResumeDatabase {
   // Firestore 연결 오류를 앱의 공통 네트워크 오류로 변환한다.
   static Future<T> _runFirestore<T>(Future<T> Function() request) async {
@@ -56,12 +63,14 @@ class ResumeDatabase {
   }
 
   // 같은 제목의 자소서를 갱신하면 true, 새로 저장하면 false를 반환한다.
-  static Future<bool> saveResumeToFirestore({
+  // 갱신은 true, 신규 저장은 false, 덮어쓰기 확인이 필요하면 null을 반환한다.
+  static Future<ResumeSaveResult> saveResumeToFirestore({
     required String userId,
     required String title,
     required String? job,
     required String originalText,
     required String editedText,
+    bool allowOverwrite = false,
   }) {
     final db = fs.FirebaseFirestore.instance;
     final owner = db.collection('resumeOwners').doc(userId);
@@ -73,7 +82,7 @@ class ResumeDatabase {
       'edited_text': editedText,
     };
 
-    return _runFirestore(() => db.runTransaction<bool>((txn) async {
+    return _runFirestore(() => db.runTransaction<ResumeSaveResult>((txn) async {
       // 동시 저장으로 소유자 문서가 바뀌면 제목 조회부터 재시도하도록 먼저 읽는다.
       await txn.get(owner);
 
@@ -82,10 +91,32 @@ class ResumeDatabase {
           .limit(1)
           .get(const fs.GetOptions(source: fs.Source.server));
 
-      // 같은 제목의 자소서가 있으면 직무, 원문, 첨삭 결과를 갱신한다.
-      if (existing.docs.isNotEmpty) {
-        txn.update(existing.docs.first.reference, values);
-        return true;
+      // 같은 제목이면 덮어쓰기 확인 후 직무, 원문, 첨삭 결과를 갱신한다.
+      final resume =
+      existing.docs.isEmpty ? null : existing.docs.first.reference;
+      final saved = resume == null ? null : (await txn.get(resume)).data();
+
+      if (resume != null && saved != null) {
+        if (!allowOverwrite) {
+          return ResumeSaveResult.needsReplacementConfirmation;
+        }
+
+        // 면접 기록 삭제와 저장 날짜 갱신을 한 트랜잭션으로 처리
+        final interviews = await resume.collection('interviews').get(
+          const fs.GetOptions(source: fs.Source.server),
+        );
+
+        for (final interview in interviews.docs) {
+          txn.delete(interview.reference);
+        }
+
+        txn.update(resume, {
+          ...values,
+          'interview_count': 0,
+          'created_at': fs.FieldValue.serverTimestamp(),
+        });
+
+        return ResumeSaveResult.replaced;
       }
 
       // 새 문서에 최초 저장 시각을 기록하고 연습 횟수를 0으로 설정한다.
@@ -101,7 +132,7 @@ class ResumeDatabase {
         fs.SetOptions(merge: true),
       );
 
-      return false;
+      return ResumeSaveResult.created;
     }));
   }
 

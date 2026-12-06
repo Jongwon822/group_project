@@ -42,7 +42,6 @@ class EditingScreen extends StatefulWidget {
 }
 
 class _EditingScreenState extends State<EditingScreen> {
-
   //자소서 작성칸과 첨삭 결과(입력, 출력)
   final TextEditingController _textController1 = TextEditingController();
   final TextEditingController _textController2 = TextEditingController();
@@ -130,11 +129,11 @@ class _EditingScreenState extends State<EditingScreen> {
               onPressed: _isReviewLoading
                   ? null
                   : () {
-                FocusManager.instance.primaryFocus?.unfocus();
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(builder: _editResult),
-                );
-              },
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(builder: _editResult),
+                      );
+                    },
               style: TextButton.styleFrom(
                 foregroundColor: const Color(0xFF646B78),
               ),
@@ -210,92 +209,103 @@ class _EditingScreenState extends State<EditingScreen> {
                               alignment: Alignment.centerRight,
                               child: _itemList.isEmpty
                                   ? const Text(
-                                'Add your preferred roles in Settings.',
-                                textAlign: TextAlign.right,
-                                style: TextStyle(color: Colors.grey),
-                              )
+                                      'Add your preferred roles in Settings.',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(color: Colors.grey),
+                                    )
                                   : PopupMenuButton<String>(
-                                tooltip: 'Select a Role',
-                                color: Colors.white,
-                                surfaceTintColor: Colors.transparent,
-                                elevation: 3,
-                                position: PopupMenuPosition.under,
-                                constraints: const BoxConstraints.tightFor(width: 210),
-                                offset: const Offset(0, 6),
-                                shape: const RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.all(Radius.circular(12)),
-                                  side: BorderSide(color: Color(0xFFE5E7EE)),
-                                ),
-                                onSelected: (job) {
-                                  setState(() {
-                                    _selectedJob = job;
-                                  });
-                                  widget.ud.draftJob = job;
-                                },
-                                itemBuilder: (context) => [
-                                  for (final job in _itemList)
-                                    PopupMenuItem<String>(
-                                      value: job,
-                                      height: 44,
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              job,
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                color: job == _selectedJob
-                                                    ? const Color(0xFF4F46E5)
-                                                    : const Color(0xFF17181C),
-                                                fontWeight: job == _selectedJob
-                                                    ? FontWeight.w600
-                                                    : FontWeight.w400,
-                                              ),
+                                      tooltip: 'Select a Role',
+                                      color: Colors.white,
+                                      surfaceTintColor: Colors.transparent,
+                                      elevation: 3,
+                                      position: PopupMenuPosition.under,
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                              width: 210),
+                                      offset: const Offset(0, 6),
+                                      shape: const RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.all(
+                                            Radius.circular(12)),
+                                        side: BorderSide(
+                                            color: Color(0xFFE5E7EE)),
+                                      ),
+                                      onSelected: (job) {
+                                        setState(() {
+                                          _selectedJob = job;
+                                        });
+                                        widget.ud.draftJob = job;
+                                      },
+                                      itemBuilder: (context) => [
+                                        for (final job in _itemList)
+                                          PopupMenuItem<String>(
+                                            value: job,
+                                            height: 44,
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    job,
+                                                    style: TextStyle(
+                                                      fontSize: 14,
+                                                      color: job == _selectedJob
+                                                          ? const Color(
+                                                              0xFF4F46E5)
+                                                          : const Color(
+                                                              0xFF17181C),
+                                                      fontWeight:
+                                                          job == _selectedJob
+                                                              ? FontWeight.w600
+                                                              : FontWeight.w400,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (job == _selectedJob) ...[
+                                                  const SizedBox(width: 8),
+                                                  const Icon(Icons.check,
+                                                      color: Color(0xFF4F46E5),
+                                                      size: 16),
+                                                ],
+                                              ],
                                             ),
                                           ),
-                                          if (job == _selectedJob) ...[
-                                            const SizedBox(width: 8),
-                                            const Icon(Icons.check, color: Color(0xFF4F46E5), size: 16),
+                                      ],
+                                      child: Container(
+                                        width: 135,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFEEF2FF),
+                                          borderRadius:
+                                              BorderRadius.circular(24),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                _selectedJob ?? 'Select a Role',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Color(0xFF4F46E5),
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            const Icon(
+                                              Icons.keyboard_arrow_down,
+                                              color: Color(0xFF4F46E5),
+                                              size: 18,
+                                            ),
                                           ],
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                                child: Container(
-                                  width: 135,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFEEF2FF),
-                                    borderRadius: BorderRadius.circular(24),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          _selectedJob ?? 'Select a Role',
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Color(0xFF4F46E5),
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
-                                          ),
                                         ),
                                       ),
-                                      const SizedBox(width: 4),
-                                      const Icon(
-                                        Icons.keyboard_arrow_down,
-                                        color: Color(0xFF4F46E5),
-                                        size: 18,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                                    ),
                             ),
                           ),
                         ],
@@ -327,7 +337,8 @@ class _EditingScreenState extends State<EditingScreen> {
                                     child: Wrap(
                                       spacing: 8,
                                       runSpacing: 4,
-                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
                                       children: [
                                         const Text(
                                           'Cover Letter',
@@ -344,7 +355,8 @@ class _EditingScreenState extends State<EditingScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: const Color(0xFFF0F1F4),
-                                            borderRadius: BorderRadius.circular(20),
+                                            borderRadius:
+                                                BorderRadius.circular(20),
                                           ),
                                           child: Text(
                                             '${_textController1.text.characters.length} chars',
@@ -391,7 +403,8 @@ class _EditingScreenState extends State<EditingScreen> {
                                   letterSpacing: 0,
                                 ),
                                 decoration: const InputDecoration(
-                                  hintText: 'Enter or paste your cover letter here (up to 5,000 characters).',
+                                  hintText:
+                                      'Enter or paste your cover letter here (up to 5,000 characters).',
                                   hintStyle: TextStyle(
                                     color: Color(0xFF7D8798),
                                     fontSize: 16,
@@ -406,7 +419,8 @@ class _EditingScreenState extends State<EditingScreen> {
                             // 입력칸이 비어 있을 때만 안내 박스를 보여준다.
                             if (_textController1.text.isEmpty)
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                                padding:
+                                    const EdgeInsets.fromLTRB(14, 0, 14, 14),
                                 // 아래 안내 박스 코드는 그대로
                                 child: Container(
                                   padding: const EdgeInsets.all(12),
@@ -474,28 +488,28 @@ class _EditingScreenState extends State<EditingScreen> {
                     ),
                     child: _isReviewLoading
                         ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Color(0xFF4F46E5),
-                        semanticsLabel: 'Reviewing your cover letter',
-                      ),
-                    )
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF4F46E5),
+                              semanticsLabel: 'Reviewing your cover letter',
+                            ),
+                          )
                         : const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.auto_awesome, size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'Start AI Review',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.auto_awesome, size: 20),
+                              SizedBox(width: 8),
+                              Text(
+                                'Start AI Review',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               ],
@@ -511,7 +525,8 @@ class _EditingScreenState extends State<EditingScreen> {
     final continueDraft = await _confirmResumeAction(
       context,
       title: 'Continue Your Draft?',
-      message: 'You have an unfinished draft. Choose No to discard it and start over.',
+      message:
+          'You have an unfinished draft. Choose No to discard it and start over.',
       barrierDismissible: false,
     );
 
@@ -590,11 +605,18 @@ Sample Revision
 
 Preserve the original wording of any excerpt you quote. Do not use tables or Markdown formatting.
 ''',
-        prompt: 'Target role: ${job ?? 'Unspecified'}\n\nCover letter draft:\n$essay',
+        prompt:
+            'Target role: ${job ?? 'Unspecified'}\n\nCover letter draft:\n$essay',
       );
 
       //_resetCount확인
       if (!mounted || resetCount != _resetCount) {
+        return;
+      }
+
+      //빈 응답 시 이전 첨삭 결과 보존 및 재시도 안내
+      if (result.trim().isEmpty) {
+        _showSnackBar('No review was returned. Please try again.');
         return;
       }
 
@@ -653,7 +675,8 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                 ),
                 child: const TabBar(
                   //이펙트없애기
-                  overlayColor: WidgetStatePropertyAll<Color?>(Colors.transparent),
+                  overlayColor:
+                      WidgetStatePropertyAll<Color?>(Colors.transparent),
                   splashFactory: NoSplash.splashFactory,
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
@@ -859,6 +882,13 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
               ),
               actions: [
                 TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: Color(0xFF646B78)),
+                  ),
+                ),
+                TextButton(
                   onPressed: () {
                     final trimmed = inputName.trim();
                     if (trimmed.isEmpty) {
@@ -870,13 +900,6 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                   child: const Text(
                     'Save',
                     style: TextStyle(color: Color(0xFF4F46E5)),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(color: Color(0xFF646B78)),
                   ),
                 ),
               ],
@@ -898,13 +921,43 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
 
     //Firestore에 자소서 저장 — 성공 시 초안 정리와 화면 닫기, 실패 시 오류 안내
     try {
-      final isOverwrite = await ResumeDatabase.saveResumeToFirestore(
-        userId: widget.ud.id,
-        title: resumeName,
-        job: job,
-        originalText: originalText,
-        editedText: content,
-      );
+      Future<ResumeSaveResult> save({required bool allowOverwrite}) {
+        return ResumeDatabase.saveResumeToFirestore(
+          userId: widget.ud.id,
+          title: resumeName,
+          job: job,
+          originalText: originalText,
+          editedText: content,
+          allowOverwrite: allowOverwrite,
+        );
+      }
+
+      var saveResult = await save(allowOverwrite: false);
+
+      // 같은 제목이 있으면 교체 여부 확인
+      if (saveResult == ResumeSaveResult.needsReplacementConfirmation) {
+        if (!mounted ||
+            !resultContext.mounted ||
+            resultRoute?.isCurrent != true) {
+          return;
+        }
+
+        final confirmed = await _confirmResumeAction(
+          resultContext,
+          title: 'Replace the saved cover letter?',
+          message: 'A cover letter with this title already exists. Its interview history will be deleted.',
+        );
+
+        if (!mounted ||
+            !resultContext.mounted ||
+            resultRoute?.isCurrent != true ||
+            confirmed != true) {
+          return;
+        }
+
+        saveResult = await save(allowOverwrite: true);
+      }
+
       if (!mounted) return;
 
       // 저장한 결과가 여전히 현재 결과일 때만 화면에서 정리한다.
@@ -930,8 +983,8 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
       }
 
       _showSnackBar(
-        isOverwrite
-            ? '"$resumeName" was updated.'
+        saveResult == ResumeSaveResult.replaced
+            ? 'Cover letter replaced.'
             : '"$resumeName" was saved.',
       );
     } on NetworkException catch (e) {
@@ -947,10 +1000,12 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
   Future<void> _openSavedResumes() async {
     FocusManager.instance.primaryFocus?.unfocus();
 
-    late final future = ResumeDatabase.getResumesFromFirestore(
-      widget.ud.id,
+    final userId = widget.ud.id;
+    late var future = ResumeDatabase.getResumesFromFirestore(
+      userId,
       includeContent: true,
     );
+
     final selectedIds = <String>{};
     final deletedIds = <String>{};
     var isSelecting = false;
@@ -968,6 +1023,7 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                 isSelecting = false;
               });
             }
+
             Future<void> deleteSelected() async {
               if (selectedIds.isEmpty || isDeleting) return;
 
@@ -1023,8 +1079,14 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
               _showSnackBar(message);
             }
 
-            return PopScope(
-              canPop: !isDeleting,
+            // 선택 모드와 삭제 진행 중 뒤로가기 처리
+            return PopScope<Map<String, Object?>>(
+              canPop: !isSelecting && !isDeleting,
+              onPopInvokedWithResult: (didPop, result) {
+                if (!didPop && isSelecting) {
+                  cancelSelection();
+                }
+              },
               child: FutureBuilder<List<Map<String, Object?>>>(
                 future: future,
                 builder: (context, snapshot) {
@@ -1033,25 +1095,53 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                       .toList();
 
                   final visibleIds = visibleResumes
-                      ?.map((resume) => resume['id'] as String)
-                      .toSet() ??
+                          ?.map((resume) => resume['id'] as String)
+                          .toSet() ??
                       <String>{};
 
-                  final allSelected =
-                      visibleIds.isNotEmpty && selectedIds.containsAll(visibleIds);
+                  final allSelected = visibleIds.isNotEmpty &&
+                      selectedIds.containsAll(visibleIds);
 
                   final Widget body;
-                  if (snapshot.hasError) {
-                    final error = snapshot.error;
-                    body = Center(
-                      child: Text(
-                        error is NetworkException
-                            ? error.message
-                            : 'Could not load your cover letters.',
-                        textAlign: TextAlign.center,
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    body = const Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF4F46E5),
                       ),
                     );
-                  } else if (visibleResumes == null) {
+                  } else if (snapshot.hasError) {
+                    // 자소서 목록 조회 실패 시 오류 안내 및 재시도
+                    final error = snapshot.error;
+                    body = Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            error is NetworkException
+                                ? error.message
+                                : 'Could not load your cover letters.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () {
+                              setListState(() {
+                                // FutureBuilder에 새 Future 연결 후 조회 시작
+                                future =
+                                    WidgetsBinding.instance.endOfFrame.then(
+                                  (_) => ResumeDatabase.getResumesFromFirestore(
+                                    userId,
+                                    includeContent: true,
+                                  ),
+                                );
+                              });
+                            },
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    );
+                  } else if (visibleResumes == null || visibleResumes.isEmpty) {
                     body = const Center(
                       child: CircularProgressIndicator(
                         color: Color(0xFF4F46E5),
@@ -1069,8 +1159,8 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                       itemBuilder: (context, index) {
                         final resume = visibleResumes[index];
                         final id = resume['id'] as String;
-                        final title =
-                            resume['title'] as String? ?? 'Untitled Cover Letter';
+                        final title = resume['title'] as String? ??
+                            'Untitled Cover Letter';
                         final job = resume['job'] as String?;
                         final savedAt = resume['created_at'] as int?;
                         final subtitle = [
@@ -1105,27 +1195,27 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                             ),
                             leading: isSelecting
                                 ? Checkbox(
-                              value: selectedIds.contains(id),
-                              shape: const CircleBorder(),
-                              activeColor: const Color(0xFF4F46E5),
-                              semanticLabel: title,
-                              onChanged: isDeleting
-                                  ? null
-                                  : (_) => toggleSelection(),
-                            )
+                                    value: selectedIds.contains(id),
+                                    shape: const CircleBorder(),
+                                    activeColor: const Color(0xFF4F46E5),
+                                    semanticLabel: title,
+                                    onChanged: isDeleting
+                                        ? null
+                                        : (_) => toggleSelection(),
+                                  )
                                 : Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFEEF2FF),
-                                borderRadius: BorderRadius.all(
-                                  Radius.circular(8),
-                                ),
-                              ),
-                              child: Icon(
-                                resumeJobIcon(job),
-                                color: const Color(0xFF4F46E5),
-                              ),
-                            ),
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFEEF2FF),
+                                      borderRadius: BorderRadius.all(
+                                        Radius.circular(8),
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      resumeJobIcon(job),
+                                      color: const Color(0xFF4F46E5),
+                                    ),
+                                  ),
                             title: Text(
                               title,
                               style: const TextStyle(
@@ -1135,22 +1225,22 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                             subtitle: subtitle.isEmpty
                                 ? null
                                 : Text(
-                              subtitle,
-                              style: const TextStyle(
-                                color: Color(0xFF646B78),
-                              ),
-                            ),
+                                    subtitle,
+                                    style: const TextStyle(
+                                      color: Color(0xFF646B78),
+                                    ),
+                                  ),
                             trailing: isSelecting
                                 ? null
                                 : const Icon(
-                              Icons.chevron_right,
-                              color: Color(0xFF646B78),
-                            ),
+                                    Icons.chevron_right,
+                                    color: Color(0xFF646B78),
+                                  ),
                             onTap: isDeleting
                                 ? null
                                 : isSelecting
-                                ? toggleSelection
-                                : () => Navigator.of(context).pop(resume),
+                                    ? toggleSelection
+                                    : () => Navigator.of(context).pop(resume),
                           ),
                         );
                       },
@@ -1168,36 +1258,38 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                       centerTitle: true,
                       title: const Text(
                         'Saved Cover Letters',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.bold),
                       ),
                       actions: [
                         if (isSelecting) ...[
                           Tooltip(
-                            message: allSelected ? 'Deselect All' : 'Select All',
+                            message:
+                                allSelected ? 'Deselect All' : 'Select All',
                             child: Checkbox(
                               value: allSelected,
                               shape: const CircleBorder(),
                               activeColor: const Color(0xFF4F46E5),
-                              semanticLabel: allSelected ? 'Deselect All' : 'Select All',
+                              semanticLabel:
+                                  allSelected ? 'Deselect All' : 'Select All',
                               onChanged: isDeleting || visibleIds.isEmpty
                                   ? null
                                   : (checked) {
-                                setListState(() {
-                                  if (checked == true) {
-                                    selectedIds.addAll(visibleIds);
-                                  } else {
-                                    selectedIds.removeAll(visibleIds);
-                                  }
-                                });
-                              },
+                                      setListState(() {
+                                        if (checked == true) {
+                                          selectedIds.addAll(visibleIds);
+                                        } else {
+                                          selectedIds.removeAll(visibleIds);
+                                        }
+                                      });
+                                    },
                             ),
                           ),
                           TextButton(
                             onPressed: isDeleting ? null : cancelSelection,
                             child: const Text('Cancel'),
                           ),
-                        ]
-                        else
+                        ] else
                           Theme(
                             data: Theme.of(context).copyWith(
                               hoverColor: Colors.transparent,
@@ -1232,47 +1324,51 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                     body: SafeArea(child: body),
                     bottomNavigationBar: isSelecting
                         ? SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: 54,
-                          child: ElevatedButton(
-                            onPressed: selectedIds.isEmpty || isDeleting ? null : deleteSelected,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF4F46E5),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                            top: false,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: SizedBox(
+                                width: double.infinity,
+                                height: 54,
+                                child: ElevatedButton(
+                                  onPressed: selectedIds.isEmpty || isDeleting
+                                      ? null
+                                      : deleteSelected,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF4F46E5),
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  child: isDeleting
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            color: Color(0xFF4F46E5),
+                                            strokeWidth: 2,
+                                            semanticsLabel:
+                                                'Deleting selected cover letters',
+                                          ),
+                                        )
+                                      : Text(
+                                          switch (selectedIds.length) {
+                                            0 => 'Delete Cover Letters',
+                                            1 => 'Delete 1 Cover Letter',
+                                            _ =>
+                                              'Delete ${selectedIds.length} Cover Letters',
+                                          },
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                ),
                               ),
                             ),
-                            child: isDeleting
-                                ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                color: Color(0xFF4F46E5),
-                                strokeWidth: 2,
-                                semanticsLabel: 'Deleting selected cover letters',
-                              ),
-                            )
-                                : Text(
-                              switch (selectedIds.length) {
-                                0 => 'Delete Cover Letters',
-                                1 => 'Delete 1 Cover Letter',
-                                _ => 'Delete ${selectedIds.length} Cover Letters',
-                              },
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
+                          )
                         : null,
                   );
                 },
@@ -1333,11 +1429,11 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
 
   //불러오기와 삭제에 사용하는 Yes/No 확인창
   Future<bool?> _confirmResumeAction(
-      BuildContext context, {
-        required String title,
-        required String message,
-        bool barrierDismissible = true,
-      }) {
+    BuildContext context, {
+    required String title,
+    required String message,
+    bool barrierDismissible = true,
+  }) {
     return showDialog<bool>(
       context: context,
       barrierDismissible: barrierDismissible,
@@ -1365,17 +1461,17 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
-              'Yes',
-              style: TextStyle(color: Color(0xFF4F46E5)),
-            ),
-          ),
-          TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text(
               'No',
               style: TextStyle(color: Color(0xFF646B78)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Yes',
+              style: TextStyle(color: Color(0xFF4F46E5)),
             ),
           ),
         ],
