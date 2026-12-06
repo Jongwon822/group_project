@@ -17,6 +17,7 @@ const _interviewTilePadding = EdgeInsets.symmetric(
 1. 저장한 자소서 선택 및 삭제 — _FeedbackScreenState
    build() — 자소서 목록 화면, 전체선택, 하단 삭제 버튼
    _buildResumeList() — 직무와 연습횟수 표시, 자소서 선택 및 기록 열기
+      _reloadResumes() — 목록조회 재시도 및 면접기록 화면에서 돌아온 뒤 새로고침
    _toggleResumeSelection() / _cancelResumeSelection() — 개별 선택 전환, 선택모드 종료
    _deleteSelectedResumes() — 선택한 자소서와 연결된 면접기록 삭제
 
@@ -32,6 +33,7 @@ const _interviewTilePadding = EdgeInsets.symmetric(
 3. 새 면접 연습 — _InterviewHistoryScreenState
    _startPractice() — AI 면접 질문 생성 및 연습 화면 열기
    _interviewPracticeScreen() — 질문 이동, 답변 입력, AI 피드백, 회차 저장
+      _confirmLeavePractice() — 답변이나 피드백이 남아 있을 때 연습 종료 확인
 
 4. 공통 표시
    _interviewDate() — 면접 시각의 날짜·시간 표시

@@ -17,7 +17,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
    _requestReview() — 첨삭요청 및 결과 반영
 
 3. 첨삭 결과 확인과 저장
-   _editResult() — 첨삭결과 및 원문탭 표시
+   _editResult() — 첨삭결과 및 원문탭 표시, 저장 중 진행 표시
    _copyReview() — 첨삭결과 복사
    _saveResume() — 이름 입력 후 원문 및 첨삭 결과 저장
 
