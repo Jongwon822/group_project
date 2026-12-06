@@ -16,6 +16,8 @@ const List<String> communityCategories = ['자유', '면접후기', '질문', '�
 // 신고가 이 수 이상 쌓인 글은 목록에서 숨김
 const int hideReportCount = 3;
 
+const String interviewCategory = '면접후기';
+const List<String> interviewResults = ['Passed', 'Failed', 'Pending'];
 // 게시글 1개
 class Post {
   final String id;
@@ -28,6 +30,10 @@ class Post {
   final List<String> likes; // 좋아요 누른 유저 id 목록
   final int commentCount;
   final List<String> reports; // 신고한 유저 id 목록
+  final String company;
+  final String position;
+  final String interviewResult;
+  final int difficulty;
 
   const Post({
     required this.id,
@@ -40,9 +46,16 @@ class Post {
     this.likes = const [],
     this.commentCount = 0,
     this.reports = const [],
+    this.company = '',
+    this.position = '',
+    this.interviewResult = '',
+    this.difficulty = 0,
   });
 
   int get likeCount => likes.length;
+
+  bool get hasInterviewInfo =>
+      category == interviewCategory && company.isNotEmpty;
 
   bool get isHidden => reports.length >= hideReportCount;
 
@@ -65,6 +78,10 @@ class Post {
         'likes': likes,
         'commentCount': commentCount,
         'reports': reports,
+        'company': company,
+        'position': position,
+        'interviewResult': interviewResult,
+        'difficulty': difficulty,
       };
 
   // Post로 변환 (콘솔에서 직접 넣은 데이터처럼 필드가 빠져 있어도 기본값으로)
@@ -80,6 +97,10 @@ class Post {
       likes: List<String>.from(json['likes'] ?? []),
       commentCount: (json['commentCount'] as num?)?.toInt() ?? 0,
       reports: List<String>.from(json['reports'] ?? []),
+      company: json['company'] as String? ?? '',
+      position: json['position'] as String? ?? '',
+      interviewResult: json['interviewResult'] as String? ?? '',
+      difficulty: ((json['difficulty'] as num?)?.toInt() ?? 0).clamp(0, 5),
     );
   }
 }
@@ -183,6 +204,10 @@ class CommunityManager {
     required String category,
     required String title,
     required String content,
+    String company = '',
+    String position = '',
+    String interviewResult = '',
+    int difficulty = 0,
   }) async {
     final docRef = _postsRef.doc(); // 새 문서 id 자동 생성
     final post = Post(
@@ -193,6 +218,10 @@ class CommunityManager {
       title: title.trim(),
       content: content.trim(),
       createdAt: DateTime.now(),
+      company: company.trim(),
+      position: position.trim(),
+      interviewResult: interviewResult,
+      difficulty: difficulty,
     );
     await Network.run(() => docRef.set(post.toJson()));
   }
@@ -203,12 +232,20 @@ class CommunityManager {
     required String category,
     required String title,
     required String content,
+    String company = '',
+    String position = '',
+    String interviewResult = '',
+    int difficulty = 0,
   }) async {
     await Network.run(
       () => _postsRef.doc(post.id).update({
         'category': category,
         'title': title.trim(),
         'content': content.trim(),
+        'company': company.trim(),
+        'position': position.trim(),
+        'interviewResult': interviewResult,
+        'difficulty': difficulty,
       }),
     );
   }

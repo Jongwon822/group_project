@@ -79,6 +79,50 @@ Widget _categoryTag(String category) {
   );
 }
 
+Widget _resultTag(String result) {
+  final Color color = switch (result) {
+    'Passed' => Colors.green.shade700,
+    'Failed' => Colors.red.shade700,
+    _ => Colors.grey.shade700,
+  };
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      result.isEmpty ? 'Pending' : result,
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+    ),
+  );
+}
+
+Widget _interviewInfo(Post post) {
+  final String place = post.position.isEmpty
+      ? post.company
+      : '${post.company} · ${post.position}';
+  return Row(
+    children: [
+      _resultTag(post.interviewResult),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          place,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+      ),
+      const SizedBox(width: 8),
+      Text(
+        '★' * post.difficulty + '☆' * (5 - post.difficulty),
+        semanticsLabel: 'Difficulty ${post.difficulty} of 5',
+        style: const TextStyle(fontSize: 13, color: Colors.amber),
+      ),
+    ],
+  );
+}
 // ---------------- 커뮤니티 메인 (글 목록) ----------------
 
 class CommunityScreen extends StatefulWidget {
@@ -141,7 +185,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
     if (query.isNotEmpty) {
       result = result.where((p) =>
       p.title.toLowerCase().contains(query) ||
-          p.content.toLowerCase().contains(query));
+          p.content.toLowerCase().contains(query) ||
+          p.company.toLowerCase().contains(query) ||
+          p.position.toLowerCase().contains(query));
     }
     return result.toList();
   }
@@ -340,6 +386,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _categoryTag(post.category),
+              if (post.hasInterviewInfo) ...[
+                const SizedBox(height: 8),
+                _interviewInfo(post),
+              ],
               const SizedBox(height: 8),
               Text(
                 post.title,
@@ -659,6 +709,10 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _categoryTag(post.category),
+        if (post.hasInterviewInfo) ...[
+          const SizedBox(height: 10),
+          _interviewInfo(post),
+        ],
         const SizedBox(height: 10),
         Text(
           post.title,
@@ -789,20 +843,35 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
   late String _category = widget.editing?.category ??
       widget.initialCategory ??
       communityCategories.first;
-  bool _saving = false; // 저장 중 중복 클릭 방지
+  bool _saving = false;
+  late final TextEditingController _companyController =
+  TextEditingController(text: widget.editing?.company ?? '');
+  late final TextEditingController _positionController =
+  TextEditingController(text: widget.editing?.position ?? '');
+  late String _interviewResult = widget.editing?.interviewResult ?? '';
+  late int _difficulty = widget.editing?.difficulty ?? 0;
 
   bool get _isEditing => widget.editing != null;
 
-  // 제목과 내용이 모두 있어야 저장 버튼 활성화
+  bool get _isInterview => _category == interviewCategory;
+
+  bool get _interviewInfoFilled =>
+      _companyController.text.trim().isNotEmpty &&
+          _interviewResult.isNotEmpty &&
+          _difficulty > 0;
+
   bool get _canSave =>
       !_saving &&
-      _titleController.text.trim().isNotEmpty &&
-      _contentController.text.trim().isNotEmpty;
+          _titleController.text.trim().isNotEmpty &&
+          _contentController.text.trim().isNotEmpty &&
+          (!_isInterview || _interviewInfoFilled);
 
   @override
   void dispose() {
     _titleController.dispose();
     _contentController.dispose();
+    _companyController.dispose();
+    _positionController.dispose();
     super.dispose();
   }
 
@@ -811,12 +880,20 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
     setState(() => _saving = true);
     try {
       final Post? editing = widget.editing;
+      final String company = _isInterview ? _companyController.text : '';
+      final String position = _isInterview ? _positionController.text : '';
+      final String result = _isInterview ? _interviewResult : '';
+      final int difficulty = _isInterview ? _difficulty : 0;
       if (editing == null) {
         await CommunityManager.addPost(
           author: widget.ud,
           category: _category,
           title: _titleController.text,
           content: _contentController.text,
+          company: company,
+          position: position,
+          interviewResult: result,
+          difficulty: difficulty,
         );
       } else {
         await CommunityManager.updatePost(
@@ -824,6 +901,10 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
           category: _category,
           title: _titleController.text,
           content: _contentController.text,
+          company: company,
+          position: position,
+          interviewResult: result,
+          difficulty: difficulty,
         );
       }
       if (!mounted) return;
@@ -844,11 +925,98 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
     final Post? editing = widget.editing;
     if (editing == null) {
       return _titleController.text.trim().isNotEmpty ||
-          _contentController.text.trim().isNotEmpty;
+          _contentController.text.trim().isNotEmpty ||
+          _companyController.text.trim().isNotEmpty;
     }
     return _titleController.text != editing.title ||
         _contentController.text != editing.content ||
-        _category != editing.category;
+        _category != editing.category ||
+        _companyController.text != editing.company ||
+        _positionController.text != editing.position ||
+        _interviewResult != editing.interviewResult ||
+        _difficulty != editing.difficulty;
+  }
+
+  Widget _buildChip(String label, bool selected, VoidCallback onTap) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: Colors.black,
+      backgroundColor: Colors.white,
+      labelStyle: TextStyle(
+        color: selected ? Colors.white : Colors.black,
+        fontWeight: FontWeight.bold,
+      ),
+      shape: const StadiumBorder(),
+      side: BorderSide(
+        color: selected ? Colors.black : Colors.grey.shade300,
+      ),
+      onSelected: (_) => onTap(),
+    );
+  }
+
+  List<Widget> _buildInterviewFields() {
+    const TextStyle labelStyle =
+    TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
+    return [
+      const SizedBox(height: 24),
+      const Text('Company', style: labelStyle),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _companyController,
+        maxLength: 30,
+        decoration: const InputDecoration(
+          hintText: 'e.g. Naver',
+          border: OutlineInputBorder(),
+          counterText: '',
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 16),
+      const Text('Position (optional)', style: labelStyle),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _positionController,
+        maxLength: 30,
+        decoration: const InputDecoration(
+          hintText: 'e.g. Backend developer',
+          border: OutlineInputBorder(),
+          counterText: '',
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 16),
+      const Text('Result', style: labelStyle),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: interviewResults
+            .map((result) => _buildChip(
+          result,
+          result == _interviewResult,
+              () => setState(() => _interviewResult = result),
+        ))
+            .toList(),
+      ),
+      const SizedBox(height: 16),
+      const Text('Difficulty', style: labelStyle),
+      Wrap(
+        children: List.generate(5, (i) {
+          final int level = i + 1;
+          return IconButton(
+            tooltip: 'Difficulty $level',
+            onPressed: () => setState(() => _difficulty = level),
+            icon: Icon(
+              level <= _difficulty ? Icons.star : Icons.star_border,
+              color: Colors.amber,
+              size: 32,
+            ),
+          );
+        }),
+      ),
+    ];
   }
 
   Future<void> _onPopInvoked(bool didPop, Object? result) async {
@@ -894,26 +1062,16 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
-                children: communityCategories.map((category) {
-                  final bool selected = category == _category;
-                  return ChoiceChip(
-                    label: Text(categoryLabel(category)),
-                    selected: selected,
-                    showCheckmark: false,
-                    selectedColor: Colors.black,
-                    backgroundColor: Colors.white,
-                    labelStyle: TextStyle(
-                      color: selected ? Colors.white : Colors.black,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    shape: const StadiumBorder(),
-                    side: BorderSide(
-                      color: selected ? Colors.black : Colors.grey.shade300,
-                    ),
-                    onSelected: (_) => setState(() => _category = category),
-                  );
-                }).toList(),
+                runSpacing: 8,
+                children: communityCategories
+                    .map((category) => _buildChip(
+                  categoryLabel(category),
+                  category == _category,
+                      () => setState(() => _category = category),
+                ))
+                    .toList(),
               ),
+              if (_isInterview) ..._buildInterviewFields(),
               const SizedBox(height: 24),
               const Text('Title',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
