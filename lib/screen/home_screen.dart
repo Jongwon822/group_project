@@ -132,19 +132,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              SizedBox(
-                height: 210, // 높이조정은 공고탭 생성 함수에 있는 리스트뷰랑 동시에 바꿔야 오류 안나니까 주의좀
-                child: TabBarView(
-                  physics: const NeverScrollableScrollPhysics(),
-                  // 스크롤을 통한 탭 이동을 막음
-                  children: [
-                    // 1번 탭 - 추천 공고 내용 (가로 리스트뷰 포함)
-                    _buildAnnouncementTab(widget.ud.ancList, context),
-                    // 2번 탭 - 추천 자격증 내용 (아직 안만듬)
-                    _buildCertificationTab(widget.ud.certList, context),
-                    // 임시로 해둔거고 추천공고 만드는 함수처럼 추가해줘야함
-                  ],
-                ),
+              Builder(
+                builder: (context) {
+                  final tabController = DefaultTabController.of(context);
+                  return ListenableBuilder(
+                    listenable: tabController,
+                    builder: (context, _) => tabController.index == 0
+                        ? _buildAnnouncementTab(widget.ud.ancList, context)
+                        : _buildCertificationTab(widget.ud.certList, context),
+                  );
+                },
               ),
 
               const SizedBox(height: 20),
@@ -200,9 +197,11 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Recommended Jobs',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              const Expanded(
+                child: Text(
+                  'Recommended Jobs',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
               TextButton(
                 onPressed: () async {
@@ -231,29 +230,24 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
 
         // 가로 스크롤로 넘기는 리스트뷰 영역
-        SizedBox(
-          height: 155,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal, // 가로로 넘기기
-            itemCount: ancList.isEmpty
-                ? 1 // 비어있으면 '추천 공고 없음' 박스 하나 출력할 예정
-                : ancList.length, // ancList에 저장된 공고 개수
-            padding: const EdgeInsets.only(left: 16),
-            itemBuilder: (context, index) {
-              if (ancList.isEmpty) {
-                return Container(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(left: 16),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: ancList.isEmpty
+                  ? [
+                Container(
                   width: MediaQuery.of(context).size.width - 32,
                   height: 155,
                   alignment: Alignment.center,
                   child: const Text('No jobs found',
                       style: TextStyle(color: Colors.grey)),
-                );
-              } else {
-                return _buildAncDetailBox(
-                  ancList[index],
-                ); // 추천 공고 리스트로 박스를 순차적으로 생성
-              }
-            },
+                ),
+              ]
+                  : [for (final anc in ancList) _buildAncDetailBox(anc)],
+            ),
           ),
         ),
       ],
@@ -265,6 +259,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       // 전체 박스 모양 잡기
       width: 270,
+      constraints: const BoxConstraints(minHeight: 147),
       margin: const EdgeInsets.only(right: 14, bottom: 8),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -326,9 +321,11 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Recommended Certs',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              const Expanded(
+                child: Text(
+                  'Recommended Certs',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
               TextButton(
                 onPressed: () async {
@@ -356,29 +353,24 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
 
         // 가로 스크롤로 넘기는 리스트뷰 영역
-        SizedBox(
-          height: 155,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal, // 가로로 넘기기
-            itemCount: certList.isEmpty
-                ? 1 // 비어있으면 '추천 공고 없음' 박스 하나 출력할 예정
-                : certList.length, // ancList에 저장된 공고 개수
-            padding: const EdgeInsets.only(left: 16),
-            itemBuilder: (context, index) {
-              if (certList.isEmpty) {
-                return Container(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(left: 16),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: certList.isEmpty
+                  ? [
+                Container(
                   width: MediaQuery.of(context).size.width - 32,
                   height: 155,
                   alignment: Alignment.center,
                   child: const Text('No certification found',
                       style: TextStyle(color: Colors.grey)),
-                );
-              } else {
-                return _buildCertDetailBox(
-                  certList[index],
-                ); // 추천 공고 리스트로 박스를 순차적으로 생성
-              }
-            },
+                ),
+              ]
+                  : [for (final cert in certList) _buildCertDetailBox(cert)],
+            ),
           ),
         ),
       ],
@@ -394,6 +386,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       // 전체 박스 모양 잡기
       width: 270,
+      constraints: const BoxConstraints(minHeight: 147),
       margin: const EdgeInsets.only(right: 14, bottom: 8),
       decoration: BoxDecoration(
         color: Colors.white,
