@@ -90,7 +90,7 @@ class Post {
     return Post(
       id: json['id'] as String? ?? '',
       authorId: json['authorId'] as String? ?? '',
-      authorName: json['authorName'] as String? ?? '익명',
+      authorName: json['authorName'] as String? ?? 'Anonymous',
       category: json['category'] as String? ?? communityCategories.first,
       title: json['title'] as String? ?? '',
       content: json['content'] as String? ?? '',
@@ -138,7 +138,7 @@ class Comment {
     return Comment(
       id: json['id'] as String? ?? '',
       authorId: json['authorId'] as String? ?? '',
-      authorName: json['authorName'] as String? ?? '익명',
+      authorName: json['authorName'] as String? ?? 'Anonymous',
       content: json['content'] as String? ?? '',
       createdAt: (json['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
@@ -155,9 +155,9 @@ class CommunityManager {
           String postId) =>
       _postsRef.doc(postId).collection('comments');
 
-  // 화면에 표시할 이름 (이름이 비어 있는 계정은 '익명')
+  // 화면에 표시할 이름 (이름이 비어 있는 계정은 'Anonymous')
   static String _displayName(UserData user) =>
-      user.name.trim().isEmpty ? '익명' : user.name.trim();
+      user.name.trim().isEmpty ? 'Anonymous' : user.name.trim();
 
   // ---------------- 게시글 ----------------
 

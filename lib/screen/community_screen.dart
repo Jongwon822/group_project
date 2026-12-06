@@ -624,13 +624,13 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
     try {
       await CommunityManager.report(post, widget.ud);
       if (!mounted) return;
-      _showSnackBar(context, '신고가 접수되었습니다.');
+      _showSnackBar(context, 'Post reported.');
     } on NetworkException catch (e) {
       if (!mounted) return;
       _showSnackBar(context, e.message);
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar(context, '신고하지 못했습니다. 다시 시도해 주세요.');
+      _showSnackBar(context, "Couldn't report the post. Please try again.");
     }
   }
 
@@ -651,7 +651,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       _showSnackBar(context, e.message);
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar(context, '댓글을 등록하지 못했습니다.');
+      _showSnackBar(context, "Couldn't post the comment. Please try again.");
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -659,7 +659,8 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
 
   // 내 댓글 삭제
   Future<void> _deleteComment(Post post, Comment comment) async {
-    final bool ok = await _confirm(context, '댓글 삭제', '이 댓글을 삭제할까요?', '삭제');
+    final bool ok = await _confirm(
+        context, 'Delete comment', 'Delete this comment?', 'Delete');
     if (!ok) return;
     try {
       await CommunityManager.deleteComment(post, comment);
@@ -668,7 +669,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       _showSnackBar(context, e.message);
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar(context, '댓글을 삭제하지 못했습니다.');
+      _showSnackBar(context, "Couldn't delete the comment. Please try again.");
     }
   }
 
@@ -738,7 +739,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
                         _buildPostBody(post),
                         const Divider(height: 32),
                         Text(
-                          '댓글 ${comments.length}',
+                          'Comments ${comments.length}',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 4),
