@@ -123,6 +123,27 @@ Widget _interviewInfo(Post post) {
     ],
   );
 }
+
+const int _hotLikeCount = 3;
+
+Widget _hotTag() {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: Colors.red.shade50,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      '🔥 HOT',
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: Colors.red.shade700,
+      ),
+    ),
+  );
+}
+
 // ---------------- 커뮤니티 메인 (글 목록) ----------------
 
 class CommunityScreen extends StatefulWidget {
@@ -149,11 +170,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
   bool _searching = false;
   String _query = '';
 
+  static const String _sortLatest = 'Latest';
+  static const String _sortLikes = 'Most liked';
+  static const String _sortComments = 'Most commented';
+  static const List<String> _sortOptions = [
+    _sortLatest,
+    _sortLikes,
+    _sortComments,
+  ];
+  String _sort = _sortLatest;
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
+
   // 아래로 당겨서 새로고침: 서버에서 다시 받아오고, 시간 표시도 갱신
   Future<void> _refresh() async {
     try {
@@ -165,11 +196,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
       return;
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar(context, "Couldn't refresh. Please check your internet connection.");
+      _showSnackBar(
+          context, "Couldn't refresh. Please check your internet connection.");
       return;
     }
     if (!mounted) return;
-    setState(() => _postsStream = CommunityManager.postsStream(verifyNetwork: false));
+    setState(() =>
+        _postsStream = CommunityManager.postsStream(verifyNetwork: false));
   }
 
   // 선택한 탭에 맞는 글만 남기기 (Firestore 복합 색인 없이 화면에서 필터)
@@ -184,12 +217,25 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final String query = _query.trim().toLowerCase();
     if (query.isNotEmpty) {
       result = result.where((p) =>
-      p.title.toLowerCase().contains(query) ||
+          p.title.toLowerCase().contains(query) ||
           p.content.toLowerCase().contains(query) ||
           p.company.toLowerCase().contains(query) ||
           p.position.toLowerCase().contains(query));
     }
-    return result.toList();
+    final List<Post> list = result.toList();
+    int newestFirst(Post a, Post b) => b.createdAt.compareTo(a.createdAt);
+    if (_sort == _sortLikes) {
+      list.sort((a, b) {
+        final int byLikes = b.likeCount.compareTo(a.likeCount);
+        return byLikes != 0 ? byLikes : newestFirst(a, b);
+      });
+    } else if (_sort == _sortComments) {
+      list.sort((a, b) {
+        final int byComments = b.commentCount.compareTo(a.commentCount);
+        return byComments != 0 ? byComments : newestFirst(a, b);
+      });
+    }
+    return list;
   }
 
   void _toggleSearch() {
@@ -250,9 +296,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
           title: _searching
               ? _buildSearchField()
               : const Text(
-            'Community',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-          ),
+                  'Community',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                ),
           centerTitle: true,
           backgroundColor: Colors.white,
           scrolledUnderElevation: 0,
@@ -267,6 +313,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         body: Column(
           children: [
             _buildTabBar(),
+            _buildSortBar(),
             Expanded(
               child: StreamBuilder<List<Post>>(
                 stream: _postsStream,
@@ -285,7 +332,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   final List<Post> posts = _filter(snapshot.data!);
                   if (posts.isEmpty) {
                     if (_query.trim().isNotEmpty) {
-                      return _buildMessage('No posts match "${_query.trim()}".');
+                      return _buildMessage(
+                          'No posts match "${_query.trim()}".');
                     }
                     return _buildMessage(_tabs[_tabIndex] == _myTab
                         ? "You haven't written any posts yet."
@@ -317,6 +365,39 @@ class _CommunityScreenState extends State<CommunityScreen> {
           shape: const CircleBorder(),
           onPressed: _openWriteScreen,
           child: const Icon(Icons.edit),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSortBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: PopupMenuButton<String>(
+          tooltip: 'Sort',
+          initialValue: _sort,
+          onSelected: (value) => setState(() => _sort = value),
+          itemBuilder: (context) => _sortOptions
+              .map((option) =>
+                  PopupMenuItem<String>(value: option, child: Text(option)))
+              .toList(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.sort, size: 18),
+                const SizedBox(width: 4),
+                Text(
+                  _sort,
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -385,7 +466,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _categoryTag(post.category),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _categoryTag(post.category),
+                  if (post.likeCount >= _hotLikeCount) _hotTag(),
+                ],
+              ),
               if (post.hasInterviewInfo) ...[
                 const SizedBox(height: 8),
                 _interviewInfo(post),
@@ -479,7 +567,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
     } on NetworkException catch (e) {
       if (!mounted) return;
       _showSnackBar(context, e.message);
-    }catch (e) {
+    } catch (e) {
       if (!mounted) return;
       _showSnackBar(context, "Couldn't update the like.");
     }
@@ -497,8 +585,8 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
 
   // 글 삭제 (댓글까지 함께 삭제한 뒤 목록으로 돌아감)
   Future<void> _deletePost(Post post) async {
-    final bool ok =
-        await _confirm(context, 'Delete post', 'This post and all its comments will be deleted. Continue?', 'Delete');
+    final bool ok = await _confirm(context, 'Delete post',
+        'This post and all its comments will be deleted. Continue?', 'Delete');
     if (!ok) return;
     try {
       await CommunityManager.deletePost(post);
@@ -521,7 +609,10 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       return;
     }
     final bool ok = await _confirm(
-        context, 'Report post', 'Posts are hidden after $hideReportCount reports. Report this post?', 'Report');
+        context,
+        'Report post',
+        'Posts are hidden after $hideReportCount reports. Report this post?',
+        'Report');
     if (!ok) return;
     try {
       await CommunityManager.report(post, widget.ud);
@@ -539,7 +630,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
   // 댓글 등록
   Future<void> _sendComment(Post post) async {
     final String text = _commentController.text.trim();
-        if (text.isEmpty) {
+    if (text.isEmpty) {
       _showSnackBar(context, 'Please enter a comment.');
       return;
     }
@@ -582,9 +673,8 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
         if (snapshot.hasError) {
           // NetworkException일 경우 e.message 출력
           final err = snapshot.error;
-          final msg = err is NetworkException
-              ? err.message
-              : "Couldn't load posts.";
+          final msg =
+              err is NetworkException ? err.message : "Couldn't load posts.";
           return _buildMessageScaffold(msg);
         }
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -693,7 +783,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
               PopupMenuItem(value: 'edit', child: Text('Edit')),
               PopupMenuItem(
                 value: 'delete',
-                child: Text('Delete',style: TextStyle(color: Colors.red)),
+                child: Text('Delete', style: TextStyle(color: Colors.red)),
               ),
             ]
           : const [
@@ -801,7 +891,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
                 maxLines: 4,
                 maxLength: 500,
                 decoration: const InputDecoration(
-                  hintText: 	'Write a comment',
+                  hintText: 'Write a comment',
                   border: InputBorder.none,
                 ),
               ),
@@ -845,9 +935,9 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
       communityCategories.first;
   bool _saving = false;
   late final TextEditingController _companyController =
-  TextEditingController(text: widget.editing?.company ?? '');
+      TextEditingController(text: widget.editing?.company ?? '');
   late final TextEditingController _positionController =
-  TextEditingController(text: widget.editing?.position ?? '');
+      TextEditingController(text: widget.editing?.position ?? '');
   late String _interviewResult = widget.editing?.interviewResult ?? '';
   late int _difficulty = widget.editing?.difficulty ?? 0;
 
@@ -857,14 +947,14 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
 
   bool get _interviewInfoFilled =>
       _companyController.text.trim().isNotEmpty &&
-          _interviewResult.isNotEmpty &&
-          _difficulty > 0;
+      _interviewResult.isNotEmpty &&
+      _difficulty > 0;
 
   bool get _canSave =>
       !_saving &&
-          _titleController.text.trim().isNotEmpty &&
-          _contentController.text.trim().isNotEmpty &&
-          (!_isInterview || _interviewInfoFilled);
+      _titleController.text.trim().isNotEmpty &&
+      _contentController.text.trim().isNotEmpty &&
+      (!_isInterview || _interviewInfoFilled);
 
   @override
   void dispose() {
@@ -958,7 +1048,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
 
   List<Widget> _buildInterviewFields() {
     const TextStyle labelStyle =
-    TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
+        TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
     return [
       const SizedBox(height: 24),
       const Text('Company', style: labelStyle),
@@ -994,10 +1084,10 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
         runSpacing: 8,
         children: interviewResults
             .map((result) => _buildChip(
-          result,
-          result == _interviewResult,
-              () => setState(() => _interviewResult = result),
-        ))
+                  result,
+                  result == _interviewResult,
+                  () => setState(() => _interviewResult = result),
+                ))
             .toList(),
       ),
       const SizedBox(height: 16),
@@ -1065,10 +1155,10 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
                 runSpacing: 8,
                 children: communityCategories
                     .map((category) => _buildChip(
-                  categoryLabel(category),
-                  category == _category,
-                      () => setState(() => _category = category),
-                ))
+                          categoryLabel(category),
+                          category == _category,
+                          () => setState(() => _category = category),
+                        ))
                     .toList(),
               ),
               if (_isInterview) ..._buildInterviewFields(),
@@ -1096,8 +1186,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
                 maxLines: 15,
                 maxLength: 3000,
                 decoration: const InputDecoration(
-                  hintText:
-                      'Content',
+                  hintText: 'Content',
                   border: OutlineInputBorder(),
                 ),
                 onChanged: (_) => setState(() {}),
