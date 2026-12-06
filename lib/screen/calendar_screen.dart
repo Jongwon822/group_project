@@ -14,7 +14,7 @@ const Color kSaturday = Color(0xFF3F5BA9); // 토요일 날짜 글자색, 상단
 const Color kGridLine = Color(0xFFE3E6EC); // 날짜 칸 테두리 색
 const Color kOutsideBg = Color(0xFFF7F8FA); //지난달, 다음달 날짜 칸 배경색
 const Color kPageBg = Color(0xFFF5F6F8); // 화면 전체 배경색
-const Color kSelectedBg = Color(0xFFEAF0FF);
+const Color kSelectedBg = Color(0xFFEAF0FF);// 선택한 날짜 칸 배경색
 const Color kDdayRed = Color(0xFFC0392B); // D-day 글자색
 const Color kSubText = Color(0xFF6B7280); // 보조 글자색 (흰 배경에서 잘 읽히는 회색)
 
@@ -343,7 +343,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       ),
     );
   }
-
+  // 이번 달 날짜 칸을 7칸씩 줄 맞춰 그리기
   Widget _buildDateGrid() {
     final int year = _focusedMonth.year;
     final int month = _focusedMonth.month;
@@ -368,7 +368,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       ],
     );
   }
-
+  // 날짜 칸 1개 그리기
   Widget _buildDayCell(DateTime day, int col) {
     final bool isOutside = day.month != _focusedMonth.month;
     final bool isSelected = isSameDate(day, _selectedDay);
@@ -564,7 +564,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  // 일정을 길게 누르면 삭제된다는 안내 문구
+  // 탭하면 수정, 길게 누르면 삭제된다는 안내 문구
   Widget _buildDeleteHint() {
     return const Padding(
       padding: EdgeInsets.only(top: 4),
