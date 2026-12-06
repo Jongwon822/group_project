@@ -101,6 +101,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
   // (아래로 당겨서 새로고침할 때만 새로 만듦)
   Stream<List<Post>> _postsStream = CommunityManager.postsStream();
 
+  final TextEditingController _searchController = TextEditingController();
+  bool _searching = false;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
   // 아래로 당겨서 새로고침: 서버에서 다시 받아오고, 시간 표시도 갱신
   Future<void> _refresh() async {
     try {
@@ -122,11 +131,44 @@ class _CommunityScreenState extends State<CommunityScreen> {
   // 선택한 탭에 맞는 글만 남기기 (Firestore 복합 색인 없이 화면에서 필터)
   List<Post> _filter(List<Post> posts) {
     final String tab = _tabs[_tabIndex];
-    if (tab == _allTab) return posts;
+    Iterable<Post> result = posts;
     if (tab == _myTab) {
-      return posts.where((p) => p.isMine(widget.ud.id)).toList();
+      result = result.where((p) => p.isMine(widget.ud.id));
+    } else if (tab != _allTab) {
+      result = result.where((p) => p.category == tab);
     }
-    return posts.where((p) => p.category == tab).toList();
+    final String query = _query.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      result = result.where((p) =>
+      p.title.toLowerCase().contains(query) ||
+          p.content.toLowerCase().contains(query));
+    }
+    return result.toList();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      if (!_searching) {
+        _searchController.clear();
+        _query = '';
+      }
+    });
+  }
+
+  Widget _buildSearchField() {
+    return TextField(
+      controller: _searchController,
+      autofocus: true,
+      maxLength: 30,
+      textInputAction: TextInputAction.search,
+      decoration: const InputDecoration(
+        hintText: 'Search posts',
+        border: InputBorder.none,
+        counterText: '',
+      ),
+      onChanged: (value) => setState(() => _query = value),
+    );
   }
 
   // 글쓰기 화면으로 이동 (카테고리 탭에 있으면 그 카테고리를 기본으로 선택)
@@ -159,13 +201,22 @@ class _CommunityScreenState extends State<CommunityScreen> {
       length: _tabs.length,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text(
+          title: _searching
+              ? _buildSearchField()
+              : const Text(
             'Community',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
           ),
           centerTitle: true,
           backgroundColor: Colors.white,
           scrolledUnderElevation: 0,
+          actions: [
+            IconButton(
+              icon: Icon(_searching ? Icons.close : Icons.search),
+              tooltip: _searching ? 'Close search' : 'Search',
+              onPressed: _toggleSearch,
+            ),
+          ],
         ),
         body: Column(
           children: [
@@ -187,6 +238,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   }
                   final List<Post> posts = _filter(snapshot.data!);
                   if (posts.isEmpty) {
+                    if (_query.trim().isNotEmpty) {
+                      return _buildMessage('No posts match "${_query.trim()}".');
+                    }
                     return _buildMessage(_tabs[_tabIndex] == _myTab
                         ? "You haven't written any posts yet."
                         : 'No posts yet. Be the first to write one!');
