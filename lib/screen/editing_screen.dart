@@ -52,7 +52,7 @@ class _EditingScreenState extends State<EditingScreen> {
 
   //첨삭 요청, 저장 상태
   bool _isReviewLoading = false;
-  bool _isSavingResume = false;
+  final ValueNotifier<bool> _isSavingResume = ValueNotifier<bool>(false);
 
   //첨삭 요청 중 작성칸이 초기화됐는지 확인
   int _resetCount = 0;
@@ -96,6 +96,7 @@ class _EditingScreenState extends State<EditingScreen> {
   void dispose() {
     _textController1.dispose();
     _textController2.dispose();
+    _isSavingResume.dispose();
     super.dispose();
   }
 
@@ -766,22 +767,43 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                 Expanded(
                   child: SizedBox(
                     height: 54,
-                    child: ElevatedButton.icon(
-                      onPressed: () => _saveResume(context),
-                      icon: const Icon(Icons.bookmark, size: 18),
-                      label: const Text('Save Cover Letter'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF4F46E5),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _isSavingResume,
+                      builder: (context, isSaving, _) {
+                        return ElevatedButton(
+                          onPressed: isSaving ? null : () => _saveResume(context),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF4F46E5),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: isSaving
+                              ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF4F46E5),
+                              semanticsLabel: 'Saving cover letter',
+                            ),
+                          )
+                              : const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.bookmark, size: 18),
+                              SizedBox(width: 8),
+                              Flexible(child: Text('Save Cover Letter')),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -809,7 +831,7 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
   //저장하기 버튼 눌렀을 시 — 제목 입력, 빈 이름 검사
   Future<void> _saveResume(BuildContext resultContext) async {
     final resultRoute = ModalRoute.of(resultContext);
-    if (_isSavingResume || resultRoute?.isCurrent != true) return;
+    if (_isSavingResume.value || resultRoute?.isCurrent != true) return;
 
     final report = _textController2.text;
     final content = report.trim();
@@ -917,7 +939,7 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
       return;
     }
 
-    _isSavingResume = true;
+    _isSavingResume.value = true;
 
     //Firestore에 자소서 저장 — 성공 시 초안 정리와 화면 닫기, 실패 시 오류 안내
     try {
@@ -942,6 +964,7 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
           return;
         }
 
+        _isSavingResume.value = false;
         final confirmed = await _confirmResumeAction(
           resultContext,
           title: 'Replace the saved cover letter?',
@@ -955,6 +978,7 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
           return;
         }
 
+        _isSavingResume.value = true;
         saveResult = await save(allowOverwrite: true);
       }
 
@@ -992,7 +1016,7 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
     } catch (_) {
       _showSnackBar('Could not save the cover letter. Please try again.');
     } finally {
-      _isSavingResume = false;
+      if (mounted) _isSavingResume.value = false;
     }
   }
 
@@ -1141,7 +1165,7 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                         ],
                       ),
                     );
-                  } else if (visibleResumes == null || visibleResumes.isEmpty) {
+                  } else if (visibleResumes == null) {
                     body = const Center(
                       child: CircularProgressIndicator(
                         color: Color(0xFF4F46E5),

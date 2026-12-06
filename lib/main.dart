@@ -102,6 +102,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Timer? _sessionTimer; // 주기적 세션 체크 타이머
   bool _isOffline = false; // 전역 오프라인 배너 표시 여부
 
+  // 로그아웃할 때 화면 이동 기록을 초기화하는 키
+  GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
   // 처음 생성될때는 외부값 가져오고 이후에는 autoLog로 사용
   // final로 선언하고 받아오면 값 변경이 안됨
   @override
@@ -213,6 +216,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       UserManager.save(loggingOutUser);
     }
     setState(() {
+      // 새 Navigator로 교체해 열려 있던 화면과 팝업 정리
+      _navigatorKey = GlobalKey<NavigatorState>();
       ud = null;
       autoLog = false;
       _isOffline = false;
@@ -240,6 +245,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      // 앱 전체의 화면 이동을 담당하는 Navigator에 키 연결
+        navigatorKey: _navigatorKey,
         scaffoldMessengerKey: _scaffoldMessengerKey,//ai를 통해 버그 찾아냄
         title: '우리가 만든 앱',
         debugShowCheckedModeBanner: false,
