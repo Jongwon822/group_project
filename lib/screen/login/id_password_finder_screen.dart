@@ -57,7 +57,7 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
                 children: [
                   const SizedBox(height: 14),
                   const Text(
-                    '앱 이름',
+                    'Prepi',
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 50),

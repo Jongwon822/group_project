@@ -49,12 +49,21 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   const SizedBox(height: 70),
                   const Text(
-                    '앱 이름',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                    'Prepi',
+                    style: TextStyle(
+                      fontSize: 36,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1,
+                    ),
                   ),
+                  const SizedBox(height: 4),
                   const Text(
                     'Login',
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF6B7280),
+                    ),
                   ),
                   const SizedBox(height: 50),
                   Container(
