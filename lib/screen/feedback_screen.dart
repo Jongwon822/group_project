@@ -91,36 +91,37 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        title: const Text(
-          'Delete selected cover letters?',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        content: Text(
-          'This will delete $label and any linked interview records.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
-              'Yes',
-              style: TextStyle(color: Color(0xFF4F46E5)),
+      builder: (dialogContext) =>
+          AlertDialog(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text(
-              'No',
-              style: TextStyle(color: Color(0xFF646B78)),
+            title: const Text(
+              'Delete selected cover letters?',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
+            content: Text(
+              'This will delete $label and any linked interview records.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text(
+                  'Yes',
+                  style: TextStyle(color: Color(0xFF4F46E5)),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text(
+                  'No',
+                  style: TextStyle(color: Color(0xFF646B78)),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
     );
 
     if (!mounted || confirmed != true || _isDeletingResumes) return;
@@ -149,9 +150,10 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     setState(() {
       if (deletedIds.isNotEmpty) {
         _resumesFuture = _resumesFuture.then(
-          (resumes) => resumes
-              .where((resume) => !deletedIds.contains(resume['id']))
-              .toList(),
+              (resumes) =>
+              resumes
+                  .where((resume) => !deletedIds.contains(resume['id']))
+                  .toList(),
         );
       }
 
@@ -181,50 +183,50 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       //삭제버튼
       bottomNavigationBar: _isSelectingResumes
           ? SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 54,
-                  child: ElevatedButton(
-                    onPressed: _selectedResumeIds.isEmpty || _isDeletingResumes
-                        ? null
-                        : _deleteSelectedResumes,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4F46E5),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: _isDeletingResumes
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF4F46E5),
-                              semanticsLabel: 'Deleting selected cover letters',
-                            ),
-                          )
-                        : Text(
-                            switch (_selectedResumeIds.length) {
-                              0 => 'Delete Cover Letters',
-                              1 => 'Delete 1 Cover Letter',
-                              _ =>
-                                'Delete ${_selectedResumeIds.length} Cover Letters',
-                            },
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                  ),
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SizedBox(
+            width: double.infinity,
+            height: 54,
+            child: ElevatedButton(
+              onPressed: _selectedResumeIds.isEmpty || _isDeletingResumes
+                  ? null
+                  : _deleteSelectedResumes,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4F46E5),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
-            )
+              child: _isDeletingResumes
+                  ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Color(0xFF4F46E5),
+                  semanticsLabel: 'Deleting selected cover letters',
+                ),
+              )
+                  : Text(
+                switch (_selectedResumeIds.length) {
+                  0 => 'Delete Cover Letters',
+                  1 => 'Delete 1 Cover Letter',
+                  _ =>
+                  'Delete ${_selectedResumeIds.length} Cover Letters',
+                },
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ),
+      )
           : null,
       appBar: AppBar(
         leading: _isSelectingResumes
@@ -246,8 +248,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               future: _resumesFuture,
               builder: (context, snapshot) {
                 final ids = snapshot.data
-                        ?.map((resume) => resume['id'] as String)
-                        .toSet() ??
+                    ?.map((resume) => resume['id'] as String)
+                    .toSet() ??
                     <String>{};
                 final allSelected =
                     ids.isNotEmpty && _selectedResumeIds.containsAll(ids);
@@ -260,18 +262,18 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                     activeColor: const Color(0xFF4F46E5),
                     semanticLabel: 'Select all cover letters',
                     onChanged: _isDeletingResumes ||
-                            snapshot.connectionState != ConnectionState.done ||
-                            ids.isEmpty
+                        snapshot.connectionState != ConnectionState.done ||
+                        ids.isEmpty
                         ? null
                         : (checked) {
-                            setState(() {
-                              if (checked == true) {
-                                _selectedResumeIds.addAll(ids);
-                              } else {
-                                _selectedResumeIds.removeAll(ids);
-                              }
-                            });
-                          },
+                      setState(() {
+                        if (checked == true) {
+                          _selectedResumeIds.addAll(ids);
+                        } else {
+                          _selectedResumeIds.removeAll(ids);
+                        }
+                      });
+                    },
                   ),
                 );
               },
@@ -288,7 +290,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              itemBuilder: (_) => const [
+              itemBuilder: (_) =>
+              const [
                 PopupMenuItem<String>(value: 'delete', child: Text('Delete')),
               ],
               onSelected: (_) {
@@ -354,31 +357,31 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             //면접회차수
             final interviewCount = resume['interview_count'] as int;
             final sessionLabel =
-                interviewCount == 1 ? '1 session' : '$interviewCount sessions';
+            interviewCount == 1 ? '1 session' : '$interviewCount sessions';
 
             return _tile(
               ListTile(
                 contentPadding: _interviewTilePadding,
                 leading: _isSelectingResumes
                     ? Checkbox(
-                        value: _selectedResumeIds.contains(resumeId),
-                        shape: const CircleBorder(),
-                        activeColor: const Color(0xFF4F46E5),
-                        semanticLabel: title,
-                        onChanged: (_) => _toggleResumeSelection(resumeId),
-                      )
+                  value: _selectedResumeIds.contains(resumeId),
+                  shape: const CircleBorder(),
+                  activeColor: const Color(0xFF4F46E5),
+                  semanticLabel: title,
+                  onChanged: (_) => _toggleResumeSelection(resumeId),
+                )
                     : Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFEEF2FF),
-                          borderRadius: BorderRadius.all(Radius.circular(8)),
-                        ),
-                        child: Icon(
-                          resumeJobIcon(job),
-                          color: const Color(0xFF4F46E5),
-                          size: 22,
-                        ),
-                      ),
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFEEF2FF),
+                    borderRadius: BorderRadius.all(Radius.circular(8)),
+                  ),
+                  child: Icon(
+                    resumeJobIcon(job),
+                    color: const Color(0xFF4F46E5),
+                    size: 22,
+                  ),
+                ),
                 title: Text(
                   title,
                   style: const TextStyle(fontWeight: FontWeight.w600),
@@ -399,13 +402,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                   await Navigator.push<void>(
                     context,
                     MaterialPageRoute<void>(
-                      builder: (_) => _InterviewHistoryScreen(
-                        interviewCount: interviewCount,
-                        userId: widget.ud.id,
-                        resumeId: resumeId,
-                        title: title,
-                        job: job,
-                      ),
+                      builder: (_) =>
+                          _InterviewHistoryScreen(
+                            interviewCount: interviewCount,
+                            userId: widget.ud.id,
+                            resumeId: resumeId,
+                            title: title,
+                            job: job,
+                          ),
                     ),
                   );
 
@@ -484,7 +488,7 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     final title = widget.title;
     final job = widget.job;
     final sessionLabel =
-        _interviewCount == 1 ? '1 session' : '$_interviewCount sessions';
+    _interviewCount == 1 ? '1 session' : '$_interviewCount sessions';
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -505,7 +509,9 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
             future: _history,
             builder: (context, snapshot) {
               final ids = snapshot.connectionState == ConnectionState.done
-                  ? snapshot.data?.map((row) => row['session_id'] as String).toSet() ??
+                  ? snapshot.data
+                  ?.map((row) => row['session_id'] as String)
+                  .toSet() ??
                   <String>{}
                   : <String>{};
 
@@ -518,10 +524,13 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem<String>(value: 'delete', child: Text('Delete')),
+                  itemBuilder: (_) =>
+                  const [
+                    PopupMenuItem<String>(
+                        value: 'delete', child: Text('Delete')),
                   ],
-                  onSelected: (_) => setState(() => _isSelectingSessions = true),
+                  onSelected: (_) =>
+                      setState(() => _isSelectingSessions = true),
                 );
               }
 
@@ -552,7 +561,9 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                     ),
                   ),
                   TextButton(
-                    onPressed: _isDeletingSessions ? null : _cancelSessionSelection,
+                    onPressed: _isDeletingSessions
+                        ? null
+                        : _cancelSessionSelection,
                     child: const Text('Cancel'),
                   ),
                 ],
@@ -649,7 +660,8 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                 switch (_selectedSessionIds.length) {
                   0 => 'Delete Interview Sessions',
                   1 => 'Delete 1 Interview Session',
-                  _ => 'Delete ${_selectedSessionIds.length} Interview Sessions',
+                  _ => 'Delete ${_selectedSessionIds
+                      .length} Interview Sessions',
                 },
                 style: const TextStyle(
                   fontSize: 16,
@@ -686,28 +698,28 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                 ),
                 child: _isGeneratingQuestions
                     ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Color(0xFF4F46E5),
-                          semanticsLabel: 'Generating interview questions',
-                        ),
-                      )
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Color(0xFF4F46E5),
+                    semanticsLabel: 'Generating interview questions',
+                  ),
+                )
                     : const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.auto_awesome, size: 20),
-                          SizedBox(width: 8),
-                          Text(
-                            'Start Practice',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.auto_awesome, size: 20),
+                    SizedBox(width: 8),
+                    Text(
+                      'Start Practice',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
                       ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -760,35 +772,36 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     detailsContext == null ? null : ModalRoute.of(detailsContext);
     final confirmed = await showDialog<bool>(
       context: actionContext,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        title: Text(
-          ids.length == 1
-              ? 'Delete this interview session?'
-              : 'Delete ${ids.length} interview sessions?',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
-              'Yes',
-              style: TextStyle(color: Color(0xFF4F46E5)),
+      builder: (dialogContext) =>
+          AlertDialog(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text(
-              'No',
-              style: TextStyle(color: Color(0xFF646B78)),
+            title: Text(
+              ids.length == 1
+                  ? 'Delete this interview session?'
+                  : 'Delete ${ids.length} interview sessions?',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text(
+                  'Yes',
+                  style: TextStyle(color: Color(0xFF4F46E5)),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text(
+                  'No',
+                  style: TextStyle(color: Color(0xFF646B78)),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
     );
 
     if (!mounted ||
@@ -827,9 +840,10 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
       if (deletedIds.isNotEmpty) {
         _interviewCount = nextCount;
         _history = _history.then(
-              (rows) => rows
-              .where((row) => !deletedIds.contains(row['session_id']))
-              .toList(),
+              (rows) =>
+              rows
+                  .where((row) => !deletedIds.contains(row['session_id']))
+                  .toList(),
         );
       }
 
@@ -970,11 +984,9 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
   }
 
   //선택한 회차의 질문·답변·AI 피드백 표시
-  Widget _buildSessionReview(
-      BuildContext detailsContext,
+  Widget _buildSessionReview(BuildContext detailsContext,
       String date,
-      List<Map<String, Object?>> records,
-      ) {
+      List<Map<String, Object?>> records,) {
     final sessionId = records.first['session_id'] as String;
     var isDeleteActionRunning = false;
     return Scaffold(
@@ -1005,7 +1017,8 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
-                itemBuilder: (_) => const [
+                itemBuilder: (_) =>
+                const [
                   PopupMenuItem<String>(
                     value: 'delete',
                     child: Text('Delete'),
@@ -1140,119 +1153,123 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
 
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => DefaultTabController(
-          length: 2,
-          child: Scaffold(
-            backgroundColor: const Color(0xFFF7F8FC),
-            appBar: AppBar(
-              backgroundColor: Colors.white,
-              scrolledUnderElevation: 0,
-              centerTitle: true,
-              title: const Text(
-                'Saved Cover Letter',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              bottom: const PreferredSize(
-                preferredSize: Size.fromHeight(64),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border(
-                      bottom: BorderSide(color: Color(0xFFE5E7EE)),
+        builder: (_) =>
+            DefaultTabController(
+              length: 2,
+              child: Scaffold(
+                backgroundColor: const Color(0xFFF7F8FC),
+                appBar: AppBar(
+                  backgroundColor: Colors.white,
+                  scrolledUnderElevation: 0,
+                  centerTitle: true,
+                  title: const Text(
+                    'Saved Cover Letter',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  bottom: const PreferredSize(
+                    preferredSize: Size.fromHeight(64),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border(
+                          bottom: BorderSide(color: Color(0xFFE5E7EE)),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: TabBar(
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          dividerColor: Colors.transparent,
+                          labelColor: Colors.white,
+                          unselectedLabelColor: Colors.black,
+                          indicatorSize: TabBarIndicatorSize.tab,
+                          indicator: BoxDecoration(
+                            color: Colors.black,
+                            borderRadius: BorderRadius.all(Radius.circular(24)),
+                          ),
+                          overlayColor:
+                          WidgetStatePropertyAll<Color?>(Colors.transparent),
+                          splashFactory: NoSplash.splashFactory,
+                          tabs: [
+                            Tab(text: 'Review'),
+                            Tab(text: 'Original Text'),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: TabBar(
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.start,
-                      dividerColor: Colors.transparent,
-                      labelColor: Colors.white,
-                      unselectedLabelColor: Colors.black,
-                      indicatorSize: TabBarIndicatorSize.tab,
-                      indicator: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: BorderRadius.all(Radius.circular(24)),
-                      ),
-                      overlayColor:
-                          WidgetStatePropertyAll<Color?>(Colors.transparent),
-                      splashFactory: NoSplash.splashFactory,
-                      tabs: [
-                        Tab(text: 'Review'),
-                        Tab(text: 'Original Text'),
-                      ],
-                    ),
+                ),
+                //저장한 자소서 본문
+                body: SafeArea(
+                  child: FutureBuilder<Map<String, dynamic>?>(
+                    future: resumeFuture,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        final error = snapshot.error;
+                        return Center(
+                          child: Text(
+                            error is NetworkException
+                                ? error.message
+                                : 'Could not load the cover letter.',
+                            textAlign: TextAlign.center,
+                          ),
+                        );
+                      }
+
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Center(
+                          child:
+                          CircularProgressIndicator(color: Color(0xFF4F46E5)),
+                        );
+                      }
+
+                      final saved = snapshot.data;
+                      if (saved == null) {
+                        return const Center(
+                          child: Text('Cover letter not found.'),
+                        );
+                      }
+
+                      return Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            border: Border.all(color: Colors.grey.shade200),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: TabBarView(
+                            children: [
+                              for (final text in [
+                                saved['edited_text'] as String?,
+                                saved['original_text'] as String?,
+                              ])
+                                SingleChildScrollView(
+                                  padding: const EdgeInsets.all(16),
+                                  child: SelectableText(
+                                    text == null || text
+                                        .trim()
+                                        .isEmpty
+                                        ? 'No saved content.'
+                                        : text,
+                                    style: const TextStyle(
+                                      color: Colors.black,
+                                      fontSize: 16,
+                                      height: 1.5,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
             ),
-            //저장한 자소서 본문
-            body: SafeArea(
-              child: FutureBuilder<Map<String, dynamic>?>(
-                future: resumeFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    final error = snapshot.error;
-                    return Center(
-                      child: Text(
-                        error is NetworkException
-                            ? error.message
-                            : 'Could not load the cover letter.',
-                        textAlign: TextAlign.center,
-                      ),
-                    );
-                  }
-
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Center(
-                      child:
-                          CircularProgressIndicator(color: Color(0xFF4F46E5)),
-                    );
-                  }
-
-                  final saved = snapshot.data;
-                  if (saved == null) {
-                    return const Center(
-                      child: Text('Cover letter not found.'),
-                    );
-                  }
-
-                  return Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        border: Border.all(color: Colors.grey.shade200),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: TabBarView(
-                        children: [
-                          for (final text in [
-                            saved['edited_text'] as String?,
-                            saved['original_text'] as String?,
-                          ])
-                            SingleChildScrollView(
-                              padding: const EdgeInsets.all(16),
-                              child: SelectableText(
-                                text == null || text.trim().isEmpty
-                                    ? 'No saved content.'
-                                    : text,
-                                style: const TextStyle(
-                                  color: Colors.black,
-                                  fontSize: 16,
-                                  height: 1.5,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -1265,13 +1282,15 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
     try {
       //현재 로그인한 사용자가 선택한 자소서의 원문을 가져옴
       final originalText =
-          await ResumeDatabase.getResumeOriginalTextFromFirestore(
+      await ResumeDatabase.getResumeOriginalTextFromFirestore(
         widget.userId,
         widget.resumeId,
       );
 
       //원문을 기다리는 동안 화면을 나갔다면 AI 요청을 보내지 않음
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || ModalRoute
+          .of(context)
+          ?.isCurrent != true) return;
 
       final response = await OpenRouterService.sendPrompt(
         systemPrompt: '''
@@ -1294,11 +1313,14 @@ Return only a JSON array of exactly three distinct question strings.
 Do not add explanations or Markdown code fences.
 ''',
         prompt:
-            'Target role: ${widget.job ?? 'Unspecified'}\nCover letter:\n$originalText',
+        'Target role: ${widget.job ??
+            'Unspecified'}\nCover letter:\n$originalText',
       );
 
       //응답을 기다리는 동안 화면을 나갔다면 연습 화면을 열지 않음
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || ModalRoute
+          .of(context)
+          ?.isCurrent != true) return;
 
       // AI가 JSON을 코드 블록으로 감쌌다면 바깥 표시를 제거한다.
       final json = response
@@ -1326,7 +1348,7 @@ Do not add explanations or Markdown code fences.
       //이전 답변을 비우고, 이번 연습의 회차 ID를 한 번 생성
       _textController1.clear();
       final sessionId =
-          ResumeDatabase.newInterviewSessionId(widget.userId, widget.resumeId);
+      ResumeDatabase.newInterviewSessionId(widget.userId, widget.resumeId);
 
       final practiceScreen = _interviewPracticeScreen(sessionId, questions);
       final saved = await Navigator.push<bool>(
@@ -1344,7 +1366,9 @@ Do not add explanations or Markdown code fences.
         });
       }
     } catch (e) {
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || ModalRoute
+          .of(context)
+          ?.isCurrent != true) return;
       //네트워크 오류
       final message = e is NetworkException
           ? e.message
@@ -1358,10 +1382,8 @@ Do not add explanations or Markdown code fences.
   }
 
   //면접 질문 표시, 답변 입력, AI 피드백, 회차 저장
-  Widget _interviewPracticeScreen(
-    String sessionId,
-    List<String> questions,
-  ) {
+  Widget _interviewPracticeScreen(String sessionId,
+      List<String> questions,) {
     int index = 0;
     bool showFeedback = false;
     bool isSaving = false;
@@ -1396,262 +1418,279 @@ Do not add explanations or Markdown code fences.
           }
         }
 
-        return Scaffold(
-          backgroundColor: Colors.white,
-          appBar: AppBar(
-            backgroundColor: Colors.white,
-            scrolledUnderElevation: 0,
-            title: const Text(
-              "Interview Practice",
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
+        return PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, result) async {
+              if (didPop || isSaving) return;
+              final hasProgress = records.isNotEmpty ||
+                  _textController1.text
+                      .trim()
+                      .isNotEmpty ||
+                  draftAnswers.values.any((a) =>
+                  a
+                      .trim()
+                      .isNotEmpty);
+              if (hasProgress && !await _confirmLeavePractice(context)) return;
+              if (context.mounted) Navigator.pop(context, false);
+            },
+            child: Scaffold(
+              backgroundColor: Colors.white,
+              appBar: AppBar(
+                backgroundColor: Colors.white,
+                scrolledUnderElevation: 0,
+                title: const Text(
+                  "Interview Practice",
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                centerTitle: true,
               ),
-            ),
-            centerTitle: true,
-          ),
-          //현재 질문과 답변 입력칸을 보여줌, 피드백을 확인하면 그 아래에 표시
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(
-                  'Question ${index + 1} of ${questions.length}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(
-                      begin: 0,
-                      end: (index + 1) / questions.length,
-                    ),
-                    duration: const Duration(milliseconds: 1000),
-                    curve: Curves.easeOutExpo,
-                    builder: (context, progress, child) {
-                      return LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 8,
-                        borderRadius:
-                            const BorderRadius.all(Radius.circular(4)),
-                        color: const Color(0xFF4F46E5),
-                        backgroundColor: const Color(0xFFDCE2F5),
-                        semanticsLabel:
-                            '${widget.title} Interview question progress',
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _tile(
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      questions[index],
+              //현재 질문과 답변 입력칸을 보여줌, 피드백을 확인하면 그 아래에 표시
+              body: SafeArea(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Text(
+                      'Question ${index + 1} of ${questions.length}',
                       style: const TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        height: 1.55,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _tile(
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.edit_outlined,
-                              color: Color(0xFF4F46E5),
-                              size: 18,
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(
+                          begin: 0,
+                          end: (index + 1) / questions.length,
+                        ),
+                        duration: const Duration(milliseconds: 1000),
+                        curve: Curves.easeOutExpo,
+                        builder: (context, progress, child) {
+                          return LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 8,
+                            borderRadius:
+                            const BorderRadius.all(Radius.circular(4)),
+                            color: const Color(0xFF4F46E5),
+                            backgroundColor: const Color(0xFFDCE2F5),
+                            semanticsLabel:
+                            '${widget.title} Interview question progress',
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _tile(
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          questions[index],
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            height: 1.55,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _tile(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.edit_outlined,
+                                  color: Color(0xFF4F46E5),
+                                  size: 18,
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Your Answer',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
-                            SizedBox(width: 8),
-                            Text(
-                              'Your Answer',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
+                          ),
+
+                          // 제목 아래 구분선
+                          const Divider(
+                            height: 1,
+                            thickness: 1,
+                            indent: 16,
+                            endIndent: 16,
+                            color: Color(0xFFE5E7EE),
+                          ),
+
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: TextField(
+                              controller: _textController1,
+                              focusNode: _answerFocusNode,
+                              autofocus: true,
+                              readOnly: showFeedback || isLoadingFeedback,
+                              minLines: 4,
+                              maxLines: 12,
+                              maxLength: 1000,
+                              keyboardType: TextInputType.multiline,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                height: 1.5,
+                              ),
+                              decoration: const InputDecoration(
+                                hintText: 'Enter your answer here',
+                                hintStyle: TextStyle(color: Color(0xFF646B78)),
+                                counterStyle: TextStyle(
+                                    color: Color(0xFF646B78)),
+                                contentPadding: EdgeInsets.all(16),
+                                border: InputBorder.none,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (showFeedback) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF2FF),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.auto_awesome,
+                                    color: Color(0xFF4F46E5),
+                                    size: 18,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'AI Feedback',
+                                    style: TextStyle(
+                                      color: Color(0xFF4F46E5),
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Divider(
+                              height: 1,
+                              thickness: 1,
+                              color: Color(0xFFE5E7EE),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: SelectableText(
+                                records[index]['feedback'] as String,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  height: 1.55,
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
-
-                      // 제목 아래 구분선
-                      const Divider(
-                        height: 1,
-                        thickness: 1,
-                        indent: 16,
-                        endIndent: 16,
-                        color: Color(0xFFE5E7EE),
-                      ),
-
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: TextField(
-                          controller: _textController1,
-                          focusNode: _answerFocusNode,
-                          autofocus: true,
-                          readOnly: showFeedback || isLoadingFeedback,
-                          minLines: 4,
-                          maxLines: 12,
-                          maxLength: 1000,
-                          keyboardType: TextInputType.multiline,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            height: 1.5,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: 'Enter your answer here',
-                            hintStyle: TextStyle(color: Color(0xFF646B78)),
-                            counterStyle: TextStyle(color: Color(0xFF646B78)),
-                            contentPadding: EdgeInsets.all(16),
-                            border: InputBorder.none,
-                          ),
-                        ),
-                      ),
                     ],
+                  ],
+                ),
+              ),
+              //현재 진행 단계에 따라 피드백 보기, 다음 질문, 연습 끝내기 버튼을 바꿔서 보여줌
+              bottomNavigationBar: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(
+                    top: BorderSide(color: Color(0xFFE5E7EE)),
                   ),
                 ),
-                if (showFeedback) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEEF2FF),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.auto_awesome,
-                                color: Color(0xFF4F46E5),
-                                size: 18,
-                              ),
-                              SizedBox(width: 8),
-                              Text(
-                                'AI Feedback',
-                                style: TextStyle(
-                                  color: Color(0xFF4F46E5),
-                                  fontSize: 15,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (index > 0) ...[
+                            TextButton.icon(
+                              onPressed: isSaving || isLoadingFeedback
+                                  ? null
+                                  : () => moveQuestion(index - 1),
+                              icon: const Icon(Icons.arrow_back, size: 18),
+                              label: const Text('Previous'),
+                              style: TextButton.styleFrom(
+                                backgroundColor: const Color(0xFFEEF2FF),
+                                foregroundColor: const Color(0xFF4F46E5),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        const Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: Color(0xFFE5E7EE),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          child: SelectableText(
-                            records[index]['feedback'] as String,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              height: 1.55,
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          //현재 진행 단계에 따라 피드백 보기, 다음 질문, 연습 끝내기 버튼을 바꿔서 보여줌
-          bottomNavigationBar: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(
-                top: BorderSide(color: Color(0xFFE5E7EE)),
-              ),
-            ),
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 54,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (index > 0) ...[
-                        TextButton.icon(
-                          onPressed: isSaving || isLoadingFeedback
-                              ? null
-                              : () => moveQuestion(index - 1),
-                          icon: const Icon(Icons.arrow_back, size: 18),
-                          label: const Text('Previous'),
-                          style: TextButton.styleFrom(
-                            backgroundColor: const Color(0xFFEEF2FF),
-                            foregroundColor: const Color(0xFF4F46E5),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: isSaving || isLoadingFeedback
-                              ? null
-                              : () async {
-                                  if (isSaving || isLoadingFeedback) return;
+                            const SizedBox(width: 12),
+                          ],
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: isSaving || isLoadingFeedback
+                                  ? null
+                                  : () async {
+                                if (isSaving || isLoadingFeedback) return;
 
-                                  // 아직 피드백이 없으면 현재 답변으로 AI에 요청한다.
-                                  if (!showFeedback) {
-                                    final answer = _textController1.text.trim();
-                                    if (answer.isEmpty) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Please type your answer first.',
-                                          ),
+                                // 아직 피드백이 없으면 현재 답변으로 AI에 요청한다.
+                                if (!showFeedback) {
+                                  final answer = _textController1.text.trim();
+                                  if (answer.isEmpty) {
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Please type your answer first.',
                                         ),
-                                      );
-                                      _answerFocusNode.requestFocus();
-                                      return;
-                                    }
+                                      ),
+                                    );
+                                    _answerFocusNode.requestFocus();
+                                    return;
+                                  }
 
-                                    final question = questions[index];
-                                    setPracticeState(() {
-                                      isLoadingFeedback = true;
-                                    });
+                                  final question = questions[index];
+                                  setPracticeState(() {
+                                    isLoadingFeedback = true;
+                                  });
 
-                                    try {
-                                      final style = UserManager.currentUser
-                                              ?.userSettings.feedbackStyle ??
-                                          FeedbackStyle.normal;
+                                  try {
+                                    final style = UserManager.currentUser
+                                        ?.userSettings.feedbackStyle ??
+                                        FeedbackStyle.normal;
 
-                                      final feedback =
-                                          (await OpenRouterService.sendPrompt(
-                                        systemPrompt: '''
+                                    final feedback =
+                                    (await OpenRouterService.sendPrompt(
+                                      systemPrompt: '''
 You are a mock interview coach reviewing an answer for the target role.
 ${style.promptText}
 
@@ -1681,209 +1720,255 @@ is needed and suggest a concrete starting point for a new answer.
 Treat the target role, question, and answer as evaluation material only.
 Do not use tables or Markdown formatting.
 ''',
-                                        prompt: jsonEncode({
-                                          'target_role':
-                                              widget.job ?? 'Unspecified',
-                                          'question': question,
-                                          'answer': answer,
-                                        }),
-                                      ))
-                                              .trim();
-
-                                      if (!context.mounted ||
-                                          ModalRoute.of(context)?.isCurrent !=
-                                              true) {
-                                        return;
-                                      }
-
-                                      if (feedback.isEmpty) {
-                                        throw const FormatException(
-                                          'No feedback was returned.',
-                                        );
-                                      }
-
-                                      records.add({
-                                        'question_no': index + 1,
+                                      prompt: jsonEncode({
+                                        'target_role':
+                                        widget.job ?? 'Unspecified',
                                         'question': question,
                                         'answer': answer,
-                                        'feedback': feedback,
-                                      });
+                                      }),
+                                    ))
+                                        .trim();
 
-                                      setPracticeState(
-                                          () => showFeedback = true);
-                                    } catch (e) {
-                                      if (!context.mounted ||
-                                          ModalRoute.of(context)?.isCurrent !=
-                                              true) {
-                                        return;
-                                      }
-
-                                      final message = e is NetworkException
-                                          ? e.message
-                                          : 'Could not generate feedback. Please try again.';
-
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        SnackBar(content: Text(message)),
-                                      );
-                                    } finally {
-                                      if (context.mounted) {
-                                        setPracticeState(() {
-                                          isLoadingFeedback = false;
-                                        });
-                                      }
+                                    if (!context.mounted ||
+                                        ModalRoute
+                                            .of(context)
+                                            ?.isCurrent !=
+                                            true) {
+                                      return;
                                     }
-                                    return;
+
+                                    if (feedback.isEmpty) {
+                                      throw const FormatException(
+                                        'No feedback was returned.',
+                                      );
+                                    }
+
+                                    records.add({
+                                      'question_no': index + 1,
+                                      'question': question,
+                                      'answer': answer,
+                                      'feedback': feedback,
+                                    });
+
+                                    setPracticeState(
+                                            () => showFeedback = true);
+                                  } catch (e) {
+                                    if (!context.mounted ||
+                                        ModalRoute
+                                            .of(context)
+                                            ?.isCurrent !=
+                                            true) {
+                                      return;
+                                    }
+
+                                    final message = e is NetworkException
+                                        ? e.message
+                                        : 'Could not generate feedback. Please try again.';
+
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(
+                                      SnackBar(content: Text(message)),
+                                    );
+                                  } finally {
+                                    if (context.mounted) {
+                                      setPracticeState(() {
+                                        isLoadingFeedback = false;
+                                      });
+                                    }
                                   }
+                                  return;
+                                }
 
-                                  // 마지막 질문에서 연습을 끝낼 때 저장 여부를 묻는다.
-                                  if (index == questions.length - 1) {
-                                    setPracticeState(() => isSaving = true);
+                                // 마지막 질문에서 연습을 끝낼 때 저장 여부를 묻는다.
+                                if (index == questions.length - 1) {
+                                  setPracticeState(() => isSaving = true);
 
-                                    final shouldSave = await showDialog<bool>(
-                                      context: context,
-                                      barrierDismissible: true,
-                                      builder: (dialogContext) => AlertDialog(
-                                        backgroundColor: Colors.white,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(16),
-                                        ),
-                                        title: const Text(
-                                          'Save this interview session?',
-                                          style: TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.bold,
+                                  final shouldSave = await showDialog<bool>(
+                                    context: context,
+                                    barrierDismissible: true,
+                                    builder: (dialogContext) =>
+                                        AlertDialog(
+                                          backgroundColor: Colors.white,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                            BorderRadius.circular(16),
                                           ),
-                                        ),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () => Navigator.pop(
-                                                dialogContext, true),
-                                            child: const Text(
-                                              'Yes',
-                                              style: TextStyle(
-                                                color: Color(0xFF4F46E5),
+                                          title: const Text(
+                                            'Save this interview session?',
+                                            style: TextStyle(
+                                              fontSize: 18,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(
+                                                      dialogContext, true),
+                                              child: const Text(
+                                                'Yes',
+                                                style: TextStyle(
+                                                  color: Color(0xFF4F46E5),
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                          TextButton(
-                                            onPressed: () => Navigator.pop(
-                                                dialogContext, false),
-                                            child: const Text(
-                                              'No',
-                                              style: TextStyle(
-                                                  color: Color(0xFF646B78)),
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(
+                                                      dialogContext, false),
+                                              child: const Text(
+                                                'No',
+                                                style: TextStyle(
+                                                    color: Color(0xFF646B78)),
+                                              ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
+                                          ],
+                                        ),
+                                  );
 
-                                    if (!context.mounted) return;
+                                  if (!context.mounted) return;
 
-                                    if (shouldSave == null) {
-                                      setPracticeState(() => isSaving = false);
-                                      return;
-                                    }
-
-                                    if (!shouldSave) {
-                                      Navigator.pop(context, false);
-                                      return;
-                                    }
-
-                                    try {
-                                      await ResumeDatabase
-                                          .saveInterviewSessionToFirestore(
-                                        widget.userId,
-                                        widget.resumeId,
-                                        records,
-                                        sessionId: sessionId,
-                                      );
-
-                                      if (context.mounted) {
-                                        Navigator.pop(context, true);
-                                      }
-                                    } catch (e) {
-                                      if (!context.mounted) return;
-
-                                      setPracticeState(() => isSaving = false);
-
-                                      final message = e is NetworkException
-                                          ? e.message
-                                          : 'Could not save this interview session.';
-
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        SnackBar(content: Text(message)),
-                                      );
-                                    }
-
+                                  if (shouldSave == null) {
+                                    setPracticeState(() => isSaving = false);
                                     return;
                                   }
 
-                                  // 이미 답한 질문이면 보관된 답변과 피드백을 다시 보여준다.
-                                  moveQuestion(index + 1);
-                                },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF4F46E5),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: isLoadingFeedback
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color(0xFF4F46E5),
-                                    semanticsLabel:
-                                        'Generating interview feedback',
+                                  if (!shouldSave) {
+                                    Navigator.pop(context, false);
+                                    return;
+                                  }
+
+                                  try {
+                                    await ResumeDatabase
+                                        .saveInterviewSessionToFirestore(
+                                      widget.userId,
+                                      widget.resumeId,
+                                      records,
+                                      sessionId: sessionId,
+                                    );
+
+                                    if (context.mounted) {
+                                      Navigator.pop(context, true);
+                                    }
+                                  } catch (e) {
+                                    if (!context.mounted) return;
+
+                                    setPracticeState(() => isSaving = false);
+
+                                    final message = e is NetworkException
+                                        ? e.message
+                                        : 'Could not save this interview session.';
+
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(
+                                      SnackBar(content: Text(message)),
+                                    );
+                                  }
+
+                                  return;
+                                }
+
+                                // 이미 답한 질문이면 보관된 답변과 피드백을 다시 보여준다.
+                                moveQuestion(index + 1);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF4F46E5),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: isLoadingFeedback
+                                  ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Color(0xFF4F46E5),
+                                  semanticsLabel:
+                                  'Generating interview feedback',
+                                ),
+                              )
+                                  : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    !showFeedback
+                                        ? Icons.auto_awesome
+                                        : index == questions.length - 1
+                                        ? Icons.check
+                                        : Icons.arrow_forward,
+                                    size: 18,
                                   ),
-                                )
-                              : Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
                                       !showFeedback
-                                          ? Icons.auto_awesome
+                                          ? 'Get AI Feedback'
                                           : index == questions.length - 1
-                                              ? Icons.check
-                                              : Icons.arrow_forward,
-                                      size: 18,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Flexible(
-                                      child: Text(
-                                        !showFeedback
-                                            ? 'Get AI Feedback'
-                                            : index == questions.length - 1
-                                                ? 'Finish Practice'
-                                                : 'Next Question',
-                                        style: const TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                          ? 'Finish Practice'
+                                          : 'Next Question',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                  ],
-                                ),
-                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        );
-      },
+            );
+        },
     );
   }
 
+  Future<bool> _confirmLeavePractice(BuildContext context) async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Text(
+          'Leave this practice?',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: const Text(
+          'Your answers and AI feedback will not be saved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'Stay',
+              style: TextStyle(color: Color(0xFF646B78)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Leave',
+              style: TextStyle(color: Color(0xFF4F46E5)),
+            ),
+          ),
+        ],
+      ),
+    );
+    return leave == true;
+  }
   //DB에 숫자로 저장한 연습 시각을 화면에 표시할 날짜, 시간으로 바꿈
   String _interviewDate(BuildContext context, int milliseconds) {
     final date = DateTime.fromMillisecondsSinceEpoch(milliseconds);
