@@ -938,73 +938,118 @@ $stylePrompt
     }
   }
 
-  //저장한 자소서 목록에서 불러오기와 삭제
+  //저장한 자소서 불러오기와 여러 건 삭제
   Future<void> _openSavedResumes() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    var isDeleting = false;
-    var future = ResumeDatabase.getResumesFromFirestore(
+
+    late final future = ResumeDatabase.getResumesFromFirestore(
       widget.ud.id,
       includeContent: true,
     );
+    final selectedIds = <String>{};
+    final deletedIds = <String>{};
+    var isSelecting = false;
+    var isDeleting = false;
 
-    //저장한 자소서 목록 — 직무 및 저장 날짜 표시, 선택한 자소서 반환 및 삭제
     final selected = await Navigator.of(context).push<Map<String, Object?>>(
       MaterialPageRoute<Map<String, Object?>>(
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.white,
-          appBar: AppBar(
-            backgroundColor: Colors.white,
-            scrolledUnderElevation: 0,
-            centerTitle: true,
-            title: const Text(
-              '저장한 자소서',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ),
-          body: SafeArea(
-            child: StatefulBuilder(
-              builder: (listContext, setListState) {
-                return FutureBuilder<List<Map<String, Object?>>>(
-                  future: future,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      final error = snapshot.error;
-                      return Center(
-                        child: Text(
-                          error is NetworkException
-                              ? error.message
-                              : '저장한 자소서를 불러오지 못했어요.',
-                          textAlign: TextAlign.center,
-                        ),
-                      );
-                    }
+        builder: (_) => StatefulBuilder(
+          builder: (listContext, setListState) {
+            Future<void> deleteSelected() async {
+              if (selectedIds.isEmpty || isDeleting) return;
 
-                    final resumes = snapshot.data;
-                    if (resumes == null) {
-                      return const Center(
-                        child: CircularProgressIndicator(
-                          color: Color(0xFF4F46E5),
-                        ),
-                      );
-                    }
+              final ids = selectedIds.toList();
+              final confirmed = await _confirmResumeAction(
+                listContext,
+                title: '선택한 자소서를 삭제할까요?',
+                message: '자소서 ${ids.length}개와 연결된 면접 기록을 함께 삭제해요.',
+              );
+              if (!listContext.mounted || confirmed != true || isDeleting) {
+                return;
+              }
 
-                    if (resumes.isEmpty) {
-                      return const Center(
-                        child: Text('아직 저장한 자소서가 없어요.'),
-                      );
-                    }
+              setListState(() => isDeleting = true);
+              final completedIds = <String>{};
+              String? networkError;
 
-                    //저장 자소서 카드 목록 — 제목/직무/저장날짜 표시, 카드 선택 및 삭제
-                    return ListView.builder(
+              //삭제에 성공한 자소서만 목록과 선택에서 제거
+              for (final id in ids) {
+                try {
+                  await ResumeDatabase.deleteResumeFromFirestore(
+                    widget.ud.id,
+                    id,
+                  );
+                  completedIds.add(id);
+                } on NetworkException catch (e) {
+                  networkError = e.message;
+                  break;
+                } catch (_) {
+                  continue;
+                }
+              }
+
+              if (!listContext.mounted) return;
+
+              setListState(() {
+                deletedIds.addAll(completedIds);
+                selectedIds.removeAll(completedIds);
+                isDeleting = false;
+                isSelecting = selectedIds.isNotEmpty;
+              });
+
+              final remaining = ids.length - completedIds.length;
+              final message = [
+                if (completedIds.isNotEmpty)
+                  '자소서 ${completedIds.length}개를 삭제했어요.',
+                if (remaining > 0)
+                  '선택한 자소서 중 $remaining개를 삭제하지 못했어요.',
+                if (networkError != null) networkError,
+              ].join(' ');
+              _showSnackBar(message);
+            }
+
+            return PopScope(
+              canPop: !isDeleting,
+              child: FutureBuilder<List<Map<String, Object?>>>(
+                future: future,
+                builder: (context, snapshot) {
+                  final visibleResumes = snapshot.data
+                      ?.where((resume) => !deletedIds.contains(resume['id']))
+                      .toList();
+
+                  final Widget body;
+                  if (snapshot.hasError) {
+                    final error = snapshot.error;
+                    body = Center(
+                      child: Text(
+                        error is NetworkException
+                            ? error.message
+                            : '저장한 자소서를 불러오지 못했어요.',
+                        textAlign: TextAlign.center,
+                      ),
+                    );
+                  } else if (visibleResumes == null) {
+                    body = const Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF4F46E5),
+                      ),
+                    );
+                  } else if (visibleResumes.isEmpty) {
+                    body = const Center(
+                      child: Text('아직 저장한 자소서가 없어요.'),
+                    );
+                  } else {
+                    //저장 자소서 카드 목록
+                    body = ListView.builder(
                       padding: const EdgeInsets.all(16),
-                      itemCount: resumes.length,
+                      itemCount: visibleResumes.length,
                       itemBuilder: (context, index) {
-                        final resume = resumes[index];
-                        final title = resume['title'] as String? ?? '제목 없는 자소서';
+                        final resume = visibleResumes[index];
+                        final id = resume['id'] as String;
+                        final title =
+                            resume['title'] as String? ?? '제목 없는 자소서';
                         final job = resume['job'] as String?;
-
                         final savedAt = resume['created_at'] as int?;
-
                         final subtitle = [
                           if (job != null && job.trim().isNotEmpty) job,
                           if (savedAt != null)
@@ -1013,7 +1058,14 @@ $stylePrompt
                             ),
                         ].join(' · ');
 
-                        //저장 자소서 카드 — 눌러서 불러오기, 더보기 메뉴에서 삭제
+                        void toggleSelection() {
+                          setListState(() {
+                            if (!selectedIds.remove(id)) {
+                              selectedIds.add(id);
+                            }
+                          });
+                        }
+
                         return Card(
                           color: Colors.white,
                           elevation: 0,
@@ -1028,11 +1080,23 @@ $stylePrompt
                               horizontal: 16,
                               vertical: 10,
                             ),
-                            leading: Container(
+                            leading: isSelecting
+                                ? Checkbox(
+                              value: selectedIds.contains(id),
+                              shape: const CircleBorder(),
+                              activeColor: const Color(0xFF4F46E5),
+                              semanticLabel: title,
+                              onChanged: isDeleting
+                                  ? null
+                                  : (_) => toggleSelection(),
+                            )
+                                : Container(
                               padding: const EdgeInsets.all(8),
                               decoration: const BoxDecoration(
                                 color: Color(0xFFEEF2FF),
-                                borderRadius: BorderRadius.all(Radius.circular(8)),
+                                borderRadius: BorderRadius.all(
+                                  Radius.circular(8),
+                                ),
                               ),
                               child: Icon(
                                 resumeJobIcon(job),
@@ -1041,91 +1105,143 @@ $stylePrompt
                             ),
                             title: Text(
                               title,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             subtitle: subtitle.isEmpty
                                 ? null
                                 : Text(
                               subtitle,
-                              style: const TextStyle(color: Color(0xFF646B78)),
-                            ),
-                            trailing: Theme(
-                              data: Theme.of(context).copyWith(
-                                hoverColor: Colors.transparent,
-                                highlightColor: Colors.transparent,
+                              style: const TextStyle(
+                                color: Color(0xFF646B78),
                               ),
-                              child: PopupMenuButton<String>(
-                                enabled: !isDeleting,
-                                tooltip: '자소서 옵션',
-                                icon: const Icon(
-                                  Icons.more_vert,
-                                  color: Color(0xFF646B78),
-                                ),
-                                color: Colors.white,
-                                surfaceTintColor: Colors.transparent,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                elevation: 3,
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem<String>(
-                                    value: 'delete',
-                                    child: Text('삭제'),
-                                  ),
-                                ],
-                                onSelected: (_) async {
-                                  final confirmed = await _confirmResumeAction(
-                                    listContext,
-                                    title: '저장한 자소서를 삭제할까요?',
-                                    message: '‘$title’ 자소서와 연결된 면접 기록을 함께 삭제해요.',
-                                  );
-                                  if (!listContext.mounted || confirmed != true || isDeleting) {
-                                    return;
-                                  }
-
-                                  final resumeId = resume['id'] as String;
-                                  setListState(() => isDeleting = true);
-
-                                  try {
-                                    await ResumeDatabase.deleteResumeFromFirestore(
-                                      widget.ud.id,
-                                      resumeId,
-                                    );
-                                    if (!listContext.mounted) return;
-
-                                    future = Future.value(
-                                      resumes.where((row) => row['id'] != resumeId).toList(),
-                                    );
-                                    _showSnackBar('자소서를 삭제했어요.');
-                                  } on NetworkException catch (e) {
-                                    if (listContext.mounted) _showSnackBar(e.message);
-                                  } catch (_) {
-                                    if (listContext.mounted) {
-                                      _showSnackBar('자소서를 삭제하지 못했어요.');
-                                    }
-                                  } finally {
-                                    if (listContext.mounted) {
-                                      setListState(() => isDeleting = false);
-                                    }
-                                  }
-                                },
-                              ),),
+                            ),
+                            trailing: isSelecting
+                                ? null
+                                : const Icon(
+                              Icons.chevron_right,
+                              color: Color(0xFF646B78),
+                            ),
                             onTap: isDeleting
                                 ? null
+                                : isSelecting
+                                ? toggleSelection
                                 : () => Navigator.of(context).pop(resume),
                           ),
                         );
                       },
                     );
-                  },
-                );
-              },
-            ),
-          ),
+                  }
+
+                  return Scaffold(
+                    backgroundColor: Colors.white,
+                    appBar: AppBar(
+                      backgroundColor: Colors.white,
+                      scrolledUnderElevation: 0,
+                      centerTitle: true,
+                      title: Text(
+                        isSelecting
+                            ? '${selectedIds.length}개 선택'
+                            : '저장한 자소서',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      actions: [
+                        if (isSelecting)
+                          TextButton(
+                            onPressed: isDeleting
+                                ? null
+                                : () => setListState(() {
+                              selectedIds.clear();
+                              isSelecting = false;
+                            }),
+                            child: const Text('취소'),
+                          )
+                        else
+                          Theme(
+                            data: Theme.of(context).copyWith(
+                              hoverColor: Colors.transparent,
+                              highlightColor: Colors.transparent,
+                            ),
+                            child: PopupMenuButton<String>(
+                              enabled: visibleResumes?.isNotEmpty == true,
+                              tooltip: '자소서 옵션',
+                              icon: const Icon(
+                                Icons.more_vert,
+                                color: Color(0xFF646B78),
+                              ),
+                              color: Colors.white,
+                              surfaceTintColor: Colors.transparent,
+                              clipBehavior: Clip.antiAlias,
+                              elevation: 3,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              itemBuilder: (_) => const [
+                                PopupMenuItem<String>(
+                                  value: 'delete',
+                                  child: Text('삭제'),
+                                ),
+                              ],
+                              onSelected: (_) =>
+                                  setListState(() => isSelecting = true),
+                            ),
+                          ),
+                      ],
+                    ),
+                    body: SafeArea(child: body),
+                    bottomNavigationBar: isSelecting
+                        ? SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: SizedBox(
+                          width: double.infinity,
+                          height: 54,
+                          child: ElevatedButton(
+                            onPressed: selectedIds.isEmpty || isDeleting ? null : deleteSelected,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF4F46E5),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: isDeleting
+                                ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                color: Color(0xFF4F46E5),
+                                strokeWidth: 2,
+                                semanticsLabel: '자소서 삭제 중',
+                              ),
+                            )
+                                : Text(
+                              '${selectedIds.length}개 삭제',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                        : null,
+                  );
+                },
+              ),
+            );
+          },
         ),
       ),
     );
+
     if (!mounted || selected == null) return;
 
     //저장된 원문 확인
