@@ -45,7 +45,7 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
   int _colorValue = kColorPalette.first;
   late DateTime _date;
 
-  // 달력에서 선택해 둔 날짜를 기본 날짜로 설정
+  // 기본 날짜 설정, 수정 모드면 기존 일정 내용 채우기
   @override
   void initState() {
     super.initState();
@@ -95,7 +95,7 @@ class _AddScheduleScreenState extends State<AddScheduleScreen> {
     }
   }
 
-  // 입력한 내용으로 새 일정을 만들어 달력 화면에 돌려주기
+  // 입력한 내용으로 일정을 만들어 달력 화면에 돌려주기
   void _save() {
     final company = _findSavedCompany(_companyController.text) ??
         _companyController.text.trim();
