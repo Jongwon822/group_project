@@ -84,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // 상단 AppBar
         appBar: AppBar(
           title: const Text(
-            '앱 이름',
+            'Prepi',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
           ),
           centerTitle: true,

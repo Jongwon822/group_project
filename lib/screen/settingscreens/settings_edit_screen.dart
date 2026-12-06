@@ -47,7 +47,7 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
   }
 
   Future<void> _addCompany() async {
-    final v = await showAddChipDialog(context, '관심 기업 추가');
+    final v = await showAddChipDialog(context, 'Add Company');
     if (v == null || !mounted) return; // 취소
     if (_companies.contains(v)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -61,7 +61,7 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
   Future<void> _resetJobs() async {// jabcategory와 연결
     if (_humanitiesJobs.isEmpty && _scienceJobs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No job categories are selected.')),
+        const SnackBar(content: Text('No target roles are selected.')),
       );
       return;
     }
@@ -74,9 +74,9 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
-        title: const Text('Reset Job Categories'),
+        title: const Text('Reset Target Roles'),
         content: const Text(
-            'All selected job categories will be cleared.\nChanges are applied only after you save.'),
+            'All selected target roles will be cleared.\nChanges are applied only after you save.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -290,7 +290,7 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
 
   Widget _addChip(VoidCallback onTap) {
     return ActionChip(
-      label: const Text('+ 추가'),
+      label: const Text('+ Add'),
       labelStyle: const TextStyle(color: Colors.black54, fontSize: 13),
       backgroundColor: Colors.white,
       side: const BorderSide(color: _borderGrey),
@@ -327,13 +327,13 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
             icon: const Icon(Icons.arrow_back_ios),
             onPressed: _saving ? null : () => Navigator.pop(context),
           ),
-          title: const Text('설정 변경',
+          title: const Text('Edit Settings',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         ),
         body: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            _sectionTitle('피드백 스타일'),
+            _sectionTitle('Feedback Style'),
             const SizedBox(height: 12),
             Row(children: [
               _styleButton(FeedbackStyle.soft),
@@ -344,38 +344,38 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
             ]),
             const SizedBox(height: 32),
             _sectionTitle(
-              '관심 직군',
+              'Target Roles',
               count: _humanitiesJobs.length + _scienceJobs.length,
               trailing: TextButton(
                 onPressed: _resetJobs,
                 style: TextButton.styleFrom(foregroundColor: Colors.grey),
-                child: const Text('관심 직군 재설정', style: TextStyle(fontSize: 12)),
+                child: const Text('Reset', style: TextStyle(fontSize: 12)),
               ),
             ),
             const SizedBox(height: 8),
-            const Text('문과',
+            const Text('Business & Humanities',
                 style: TextStyle(fontSize: 13, color: Colors.grey)),
             const SizedBox(height: 6),
             ChipEditor(
               items: _humanitiesJobs,
               options: humanitiesJobPresets,
-              dialogTitle: '문과 직군 추가',
+              dialogTitle: 'Add Role',
               onAdd: (v) => _addJob(_humanitiesJobs, v),
               onRemove: (v) => setState(() => _humanitiesJobs.remove(v)),
             ),
             const SizedBox(height: 12),
-            const Text('이과',
+            const Text('Science & Engineering',
                 style: TextStyle(fontSize: 13, color: Colors.grey)),
             const SizedBox(height: 6),
             ChipEditor(
               items: _scienceJobs,
               options: scienceJobPresets,
-              dialogTitle: '이과 직군 추가',
+              dialogTitle: 'Add Role',
               onAdd: (v) => _addJob(_scienceJobs, v),
               onRemove: (v) => setState(() => _scienceJobs.remove(v)),
             ),
             const SizedBox(height: 32),
-            _sectionTitle('관심 기업'),
+            _sectionTitle('Target Companies'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final c in _companies)
@@ -407,7 +407,7 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
                         ),
                       )
                     : const Text(
-                        '저장',
+                        'Save',
                         style: TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w600),
                       ),

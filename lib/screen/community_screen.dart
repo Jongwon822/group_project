@@ -4,6 +4,18 @@ import 'package:group_project/data/user_data.dart';
 import 'package:group_project/data/community.dart';
 import 'package:group_project/data/network.dart';
 
+// 저장된 한국어 카테고리 값을 화면에 보여 줄 영어 이름으로 바꾸는 표
+const Map<String, String> kCategoryLabels = {
+  '전체': 'All',
+  '자유': 'General',
+  '면접후기': 'Interviews',
+  '질문': 'Q&A',
+  '합격후기': 'Offers',
+  '내 글': 'My Posts',
+};
+
+// 카테고리 이름을 영어로 바꿔 주기 (표에 없으면 그대로)
+String categoryLabel(String c) => kCategoryLabels[c] ?? c;
 // 커뮤니티 화면 3개: 글 목록(하단 탭), 글 상세(본문, 좋아요, 댓글), 글쓰기/수정
 // 상세 화면과 글쓰기 화면은 이 파일 안에서만 쓰므로 private(_)으로 둠
 
@@ -12,9 +24,9 @@ import 'package:group_project/data/network.dart';
 // 작성 시각을 '방금 전', 'n분 전', 'n시간 전', 'n/m' 형식으로 표시
 String _timeLabel(DateTime time) {
   final Duration diff = DateTime.now().difference(time);
-  if (diff.inMinutes < 1) return '방금 전';
-  if (diff.inHours < 1) return '${diff.inMinutes}분 전';
-  if (diff.inDays < 1) return '${diff.inHours}시간 전';
+  if (diff.inMinutes < 1) return 'just now';
+  if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+  if (diff.inDays < 1) return '${diff.inHours}h ago';
   return DateFormat('MM/dd').format(time);
 }
 
@@ -36,7 +48,7 @@ Future<bool> _confirm(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('취소'),
+          child: const Text('Cancel'),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
@@ -57,7 +69,7 @@ Widget _categoryTag(String category) {
       borderRadius: BorderRadius.circular(6),
     ),
     child: Text(
-      category,
+      categoryLabel(category),
       style: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w600,
@@ -100,7 +112,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       return;
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar(context, '새로고침하지 못했습니다. 인터넷 연결을 확인해 주세요.');
+      _showSnackBar(context, "Couldn't refresh. Please check your internet connection.");
       return;
     }
     if (!mounted) return;
@@ -148,7 +160,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
-            '커뮤니티',
+            'Community',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
           ),
           centerTitle: true,
@@ -167,7 +179,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     final err = snapshot.error;
                     final msg = err is NetworkException
                         ? err.message
-                        : '글을 불러오지 못했습니다.';
+                        : "Couldn't load posts.";
                     return _buildMessage(msg);
                   }
                   if (!snapshot.hasData) {
@@ -176,8 +188,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   final List<Post> posts = _filter(snapshot.data!);
                   if (posts.isEmpty) {
                     return _buildMessage(_tabs[_tabIndex] == _myTab
-                        ? '아직 작성한 글이 없습니다.'
-                        : '아직 글이 없습니다. 첫 글을 남겨 보세요.');
+                        ? "You haven't written any posts yet."
+                        : 'No posts yet. Be the first to write one!');
                   }
                   return RefreshIndicator(
                     onRefresh: _refresh,
@@ -232,7 +244,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           labelPadding: const EdgeInsets.symmetric(horizontal: 16),
           tabAlignment: TabAlignment.start,
           onTap: (index) => setState(() => _tabIndex = index),
-          tabs: _tabs.map((tab) => Tab(text: tab)).toList(),
+          tabs: _tabs.map((tab) => Tab(text: categoryLabel(tab))).toList(),
         ),
       ),
     );
@@ -365,7 +377,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       _showSnackBar(context, e.message);
     }catch (e) {
       if (!mounted) return;
-      _showSnackBar(context, '좋아요를 처리하지 못했습니다.');
+      _showSnackBar(context, "Couldn't update the like.");
     }
   }
 
@@ -382,30 +394,30 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
   // 글 삭제 (댓글까지 함께 삭제한 뒤 목록으로 돌아감)
   Future<void> _deletePost(Post post) async {
     final bool ok =
-        await _confirm(context, '글 삭제', '글과 댓글이 모두 삭제됩니다. 삭제할까요?', '삭제');
+        await _confirm(context, 'Delete post', 'This post and all its comments will be deleted. Continue?', 'Delete');
     if (!ok) return;
     try {
       await CommunityManager.deletePost(post);
       if (!mounted) return;
       Navigator.pop(context);
-      _showSnackBar(context, '글을 삭제했습니다.');
+      _showSnackBar(context, 'Post deleted.');
     } on NetworkException catch (e) {
       if (!mounted) return;
       _showSnackBar(context, e.message);
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar(context, '글을 삭제하지 못했습니다. 다시 시도해 주세요.');
+      _showSnackBar(context, "Couldn't delete the post. Please try again.");
     }
   }
 
   // 신고 (신고가 hideReportCount건 쌓이면 목록에서 숨겨짐)
   Future<void> _reportPost(Post post) async {
     if (post.isReportedBy(widget.ud.id)) {
-      _showSnackBar(context, '이미 신고한 글입니다.');
+      _showSnackBar(context, "You've already reported this post.");
       return;
     }
     final bool ok = await _confirm(
-        context, '글 신고', '신고가 $hideReportCount건 쌓이면 글이 숨겨집니다. 신고할까요?', '신고');
+        context, 'Report post', 'Posts are hidden after $hideReportCount reports. Report this post?', 'Report');
     if (!ok) return;
     try {
       await CommunityManager.report(post, widget.ud);
@@ -423,7 +435,10 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
   // 댓글 등록
   Future<void> _sendComment(Post post) async {
     final String text = _commentController.text.trim();
-    if (text.isEmpty) return;
+        if (text.isEmpty) {
+      _showSnackBar(context, 'Please enter a comment.');
+      return;
+    }
     setState(() => _sending = true);
     try {
       await CommunityManager.addComment(post, widget.ud, text);
@@ -465,7 +480,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
           final err = snapshot.error;
           final msg = err is NetworkException
               ? err.message
-              : '글을 불러오지 못했습니다.';
+              : "Couldn't load posts.";
           return _buildMessageScaffold(msg);
         }
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -475,12 +490,12 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
         }
         final Post? post = snapshot.data;
         if (post == null) {
-          return _buildMessageScaffold('삭제된 글입니다.');
+          return _buildMessageScaffold('This post has been deleted.');
         }
         return Scaffold(
           appBar: AppBar(
             title: const Text(
-              '게시글',
+              'Post',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
             ),
             centerTitle: true,
@@ -499,7 +514,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
                       final err = commentSnapshot.error;
                       final msg = err is NetworkException
                           ? err.message
-                          : '댓글을 불러오지 못했습니다.';
+                          : "Couldn't load comments.";
                       return ListView(
                         padding: const EdgeInsets.all(16),
                         children: [
@@ -530,7 +545,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 16),
                             child: Text(
-                              '첫 댓글을 남겨 보세요.',
+                              'Be the first to comment.',
                               style: TextStyle(color: Colors.grey),
                             ),
                           ),
@@ -571,14 +586,14 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
       },
       itemBuilder: (context) => mine
           ? const [
-              PopupMenuItem(value: 'edit', child: Text('수정')),
+              PopupMenuItem(value: 'edit', child: Text('Edit')),
               PopupMenuItem(
                 value: 'delete',
-                child: Text('삭제', style: TextStyle(color: Colors.red)),
+                child: Text('Delete',style: TextStyle(color: Colors.red)),
               ),
             ]
           : const [
-              PopupMenuItem(value: 'report', child: Text('신고')),
+              PopupMenuItem(value: 'report', child: Text('Report')),
             ],
     );
   }
@@ -613,7 +628,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
             color: liked ? Colors.red : Colors.grey,
           ),
           label: Text(
-            '좋아요 ${post.likeCount}',
+            'Likes ${post.likeCount}',
             style: const TextStyle(color: Colors.black),
           ),
           style: OutlinedButton.styleFrom(
@@ -628,7 +643,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
   // 댓글 1개 (내 댓글이면 삭제 버튼 표시, 글쓴이 댓글이면 '(작성자)' 표시)
   Widget _buildCommentTile(Post post, Comment comment) {
     final String name = comment.authorId == post.authorId
-        ? '${comment.authorName} (작성자)'
+        ? '${comment.authorName} (Author)'
         : comment.authorName;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -651,7 +666,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
           if (comment.isMine(widget.ud.id))
             IconButton(
               icon: const Icon(Icons.close, size: 18, color: Colors.grey),
-              tooltip: '댓글 삭제',
+              tooltip: 'Delete comment',
               onPressed: () => _deleteComment(post, comment),
             ),
         ],
@@ -678,14 +693,14 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
                 maxLines: 4,
                 maxLength: 500,
                 decoration: const InputDecoration(
-                  hintText: '댓글을 입력하세요',
+                  hintText: 	'Write a comment',
                   border: InputBorder.none,
                 ),
               ),
             ),
             IconButton(
               icon: const Icon(Icons.send),
-              tooltip: '댓글 등록',
+              tooltip: 'Post comment',
               onPressed: _sending ? null : () => _sendComment(post),
             ),
           ],
@@ -767,7 +782,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      _showSnackBar(context, '저장하지 못했습니다. 다시 시도해 주세요.');
+      _showSnackBar(context, "Couldn't save. Please try again.");
     }
   }
 
@@ -776,7 +791,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _isEditing ? '글 수정' : '글쓰기',
+          _isEditing ? 'Edit post' : 'New post',
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
         centerTitle: true,
@@ -789,7 +804,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('카테고리',
+              const Text('Category',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               Wrap(
@@ -797,7 +812,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
                 children: communityCategories.map((category) {
                   final bool selected = category == _category;
                   return ChoiceChip(
-                    label: Text(category),
+                    label: Text(categoryLabel(category)),
                     selected: selected,
                     showCheckmark: false,
                     selectedColor: Colors.black,
@@ -815,21 +830,21 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
                 }).toList(),
               ),
               const SizedBox(height: 24),
-              const Text('제목',
+              const Text('Title',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               TextField(
                 controller: _titleController,
                 maxLength: 50,
                 decoration: const InputDecoration(
-                  hintText: '제목을 입력하세요',
+                  hintText: 'Enter a title',
                   border: OutlineInputBorder(),
                   counterText: '', // 글자 수 표시 숨김
                 ),
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 16),
-              const Text('내용',
+              const Text('Content',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               TextField(
@@ -839,7 +854,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
                 maxLength: 3000,
                 decoration: const InputDecoration(
                   hintText:
-                      '면접 후기, 질문 등을 자유롭게 남겨 주세요.\n실명, 연락처 같은 개인정보는 적지 마세요.',
+                      'Content',
                   border: OutlineInputBorder(),
                 ),
                 onChanged: (_) => setState(() {}),
@@ -858,7 +873,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : Text(_isEditing ? '수정' : '등록',
+                      : Text(_isEditing ? 'Save' : 'Post',
                           style: const TextStyle(fontSize: 16)),
                 ),
               ),

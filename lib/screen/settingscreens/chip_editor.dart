@@ -83,7 +83,7 @@ class ChipEditor extends StatelessWidget {
               ),
           // 목록에 없는 직군 직접 추가
           ActionChip(
-            label: const Text('+ 추가'),
+            label: const Text('+ Add'),
             labelStyle: const TextStyle(color: Colors.black54, fontSize: 13),
             backgroundColor: Colors.white,
             side: const BorderSide(color: Color(0xFFE5E7EB)),
