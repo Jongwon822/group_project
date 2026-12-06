@@ -5,7 +5,8 @@ import 'package:group_project/data/certification_recommendation.dart';
 import 'package:group_project/data/network.dart';
 import 'package:group_project/utils/block_overlay.dart';
 import 'package:group_project/data/schedule.dart';
-import 'package:group_project/screen/add_schedule_screen.dart' show kColorPalette;
+import 'package:group_project/screen/add_schedule_screen.dart'
+    show kColorPalette;
 
 // AI 사용 UI 디자인 제작
 const Color _kIndigo = Color(0xFF4F46E5);
@@ -1019,7 +1020,8 @@ class _CertListScreenState extends State<CertListScreen> {
             context,
             MaterialPageRoute(
               builder: (_) => CertificationDetailPage(
-                ud: widget.ud, // 달력에 바로 추가하기 위한 ud정보 필요
+                ud: widget.ud,
+                // 달력에 바로 추가하기 위한 ud정보 필요
                 cert: cert,
                 isRecommended: isRecommended,
                 initialIsBookmarked: isBookmarked,
@@ -1028,7 +1030,7 @@ class _CertListScreenState extends State<CertListScreen> {
                   if (!mounted) return;
                   setState(() {
                     final idx =
-                    _allCerts.indexWhere((c) => c.id == updatedCert.id);
+                        _allCerts.indexWhere((c) => c.id == updatedCert.id);
                     if (idx != -1) {
                       _allCerts[idx] = updatedCert;
                     }
@@ -1670,8 +1672,8 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
     final prevUserCertList = List<Certification>.from(widget.ud.certList);
 
     try {
-      final result = await CertificationRecommendationService
-          .pruneExpiredSchedulesForCert(
+      final result =
+          await CertificationRecommendationService.pruneExpiredSchedulesForCert(
         _cert,
         ud: widget.ud,
       );
@@ -1712,7 +1714,7 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
         _cert = prevCert;
         _isCheckingSchedules = false;
         _scheduleSyncError =
-        'Failed to clean up past exam schedules. Please try again.';
+            'Failed to clean up past exam schedules. Please try again.';
       });
     } finally {
       clearTouchBlock(context);
@@ -1798,7 +1800,7 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
 
     for (final s in sorted) {
       final stageLabel =
-      (s.stage.isNotEmpty && s.stage != '단일') ? ' (${s.stage})' : '';
+          (s.stage.isNotEmpty && s.stage != '단일') ? ' (${s.stage})' : '';
       final prefix = '${s.round}$stageLabel'.trim();
       final prefixWithSpace = prefix.isNotEmpty ? '$prefix ' : '';
 
@@ -1807,7 +1809,9 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
           _CertCalendarOption(
             title: '${cert.title} ($prefixWithSpace Apply Start)'
                 .replaceAll('  ', ' '),
-            subtitle: prefix.isNotEmpty ? '$prefix · Application Start' : 'Application Start',
+            subtitle: prefix.isNotEmpty
+                ? '$prefix · Application Start'
+                : 'Application Start',
             badge: 'Apply Start',
             date: s.applyStart!,
           ),
@@ -1819,7 +1823,9 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
           _CertCalendarOption(
             title: '${cert.title} ($prefixWithSpace Apply Deadline)'
                 .replaceAll('  ', ' '),
-            subtitle: prefix.isNotEmpty ? '$prefix · Application Deadline' : 'Application Deadline',
+            subtitle: prefix.isNotEmpty
+                ? '$prefix · Application Deadline'
+                : 'Application Deadline',
             badge: 'Deadline',
             date: s.applyEnd!,
           ),
@@ -1831,8 +1837,8 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
         options.add(
           _CertCalendarOption(
             title:
-            '${cert.title} ($prefixWithSpace ${hasSeparateEnd ? 'Exam Start' : 'Exam'})'
-                .replaceAll('  ', ' '),
+                '${cert.title} ($prefixWithSpace ${hasSeparateEnd ? 'Exam Start' : 'Exam'})'
+                    .replaceAll('  ', ' '),
             subtitle: prefix.isNotEmpty
                 ? '$prefix · ${hasSeparateEnd ? 'Exam Start' : 'Exam Date'}'
                 : (hasSeparateEnd ? 'Exam Start' : 'Exam Date'),
@@ -1856,9 +1862,10 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
       if (s.resultDate != null) {
         options.add(
           _CertCalendarOption(
-            title: '${cert.title} ($prefixWithSpace Result)'
-                .replaceAll('  ', ' '),
-            subtitle: prefix.isNotEmpty ? '$prefix · Result Date' : 'Result Date',
+            title:
+                '${cert.title} ($prefixWithSpace Result)'.replaceAll('  ', ' '),
+            subtitle:
+                prefix.isNotEmpty ? '$prefix · Result Date' : 'Result Date',
             badge: 'Result',
             date: s.resultDate!,
           ),
@@ -1884,8 +1891,8 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
   // 동일 일정이 달력에 이미 등록되어 있는지 확인
   bool _isOptionAlreadyAdded(_CertCalendarOption opt, String companyKey) {
     return widget.ud.scheduleList.any(
-          (item) =>
-      item.title == opt.title &&
+      (item) =>
+          item.title == opt.title &&
           item.company == companyKey &&
           _isSameDate(item.date, opt.date),
     );
@@ -1960,7 +1967,7 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
                       itemBuilder: (context, index) {
                         final opt = options[index];
                         final alreadyAdded =
-                        _isOptionAlreadyAdded(opt, companyKey);
+                            _isOptionAlreadyAdded(opt, companyKey);
                         final dDay = _formatDDay(opt.date);
                         final daysLeft = _daysRemaining(opt.date);
                         final isUrgent = daysLeft >= 0 && daysLeft <= 7;
@@ -1989,7 +1996,7 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Row(
                                           children: [
@@ -2079,9 +2086,9 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
 
   // 선택한 일정을 달력에 저장 + 화면잠금 + 장애 발생 시 원복
   Future<void> _addScheduleToCalendar(
-      _CertCalendarOption opt,
-      String companyKey,
-      ) async {
+    _CertCalendarOption opt,
+    String companyKey,
+  ) async {
     if (_isAddingToCalendar) return;
 
     setState(() => _isAddingToCalendar = true);
@@ -2098,8 +2105,8 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
 
       if (companyKey.isNotEmpty &&
           !widget.ud.companyColors.containsKey(companyKey)) {
-        widget.ud.companyColors[companyKey] =
-        kColorPalette[widget.ud.companyColors.length % kColorPalette.length];
+        widget.ud.companyColors[companyKey] = kColorPalette[
+            widget.ud.companyColors.length % kColorPalette.length];
       }
 
       final newItem = ScheduleItem(
@@ -2147,7 +2154,8 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Failed to add schedule to Calendar. Please try again.'),
+          content:
+              Text('Failed to add schedule to Calendar. Please try again.'),
         ),
       );
     } finally {
@@ -2214,8 +2222,8 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: showTopBorder
           ? const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFF0F0F0))),
-      )
+              border: Border(top: BorderSide(color: Color(0xFFF0F0F0))),
+            )
           : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2247,12 +2255,12 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
 
   // 시험 일정 개별 항목 렌더링 (첫 번째 가장 가까운 일정 강조 처리)
   Widget _buildScheduleItemCard(
-      CertExamSchedule s,
-      int idx, {
-        required bool isHighlightedNearest,
-        required NumberFormat feeFmt,
-        required DateFormat dateFmt,
-      }) {
+    CertExamSchedule s,
+    int idx, {
+    required bool isHighlightedNearest,
+    required NumberFormat feeFmt,
+    required DateFormat dateFmt,
+  }) {
     final anchorDate = s.examStart ?? s.applyEnd ?? s.applyStart ?? s.examEnd;
     final dDayText = anchorDate != null ? _formatDDay(anchorDate) : null;
     final daysLeft = anchorDate != null ? _daysRemaining(anchorDate) : null;
@@ -2329,10 +2337,10 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: idx > 0
           ? const BoxDecoration(
-        border: Border(
-          top: BorderSide(color: Color(0xFFF0F0F0)),
-        ),
-      )
+              border: Border(
+                top: BorderSide(color: Color(0xFFF0F0F0)),
+              ),
+            )
           : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2420,7 +2428,7 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
                 _scheduleSyncError == null)
               IconButton(
                 tooltip:
-                _isBookmarked ? 'Remove bookmark' : 'Save certification',
+                    _isBookmarked ? 'Remove bookmark' : 'Save certification',
                 onPressed: _isBusy ? null : _handleBookmarkTap,
                 icon: Icon(
                   _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
@@ -2433,291 +2441,291 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(1),
             child:
-            Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
+                Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
           ),
         ),
         // 만료 일정 정리 중이면 로딩 표시 / 장애 시 복구 재시도 화면 표시
         body: _isCheckingSchedules
             ? const Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(color: Colors.black),
-              SizedBox(height: 14),
-              Text(
-                'Checking and updating exam schedules...',
-                style: TextStyle(fontSize: 14, color: _kTextSecondary),
-              ),
-            ],
-          ),
-        )
-            : _scheduleSyncError != null
-            ? Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.wifi_off_rounded,
-                  size: 44,
-                  color: _kTextMuted,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  _scheduleSyncError!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: _kTextSecondary,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: _pruneExpiredSchedulesIfNeeded,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.black,
-                    side: const BorderSide(color: Color(0xFFD1D5DB)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(color: Colors.black),
+                    SizedBox(height: 14),
+                    Text(
+                      'Checking and updating exam schedules...',
+                      style: TextStyle(fontSize: 14, color: _kTextSecondary),
                     ),
-                  ),
-                  child: const Text('Retry'),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        )
-            : ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: _kBorderGray),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+              )
+            : _scheduleSyncError != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.wifi_off_rounded,
+                            size: 44,
+                            color: _kTextMuted,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _scheduleSyncError!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: _kTextSecondary,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          OutlinedButton(
+                            onPressed: _pruneExpiredSchedulesIfNeeded,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.black,
+                              side: const BorderSide(color: Color(0xFFD1D5DB)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                     children: [
-                      if (widget.isRecommended)
-                        _pillBadge(
-                            'Recommended', _kSoftLavender, _kIndigo),
-                      _pillBadge(cert.certType, _kTrackGray,
-                          const Color(0xFF4B5563)),
-                      _pillBadge(cert.category, _kTrackGray,
-                          const Color(0xFF4B5563)),
+                      Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: _kBorderGray),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                if (widget.isRecommended)
+                                  _pillBadge(
+                                      'Recommended', _kSoftLavender, _kIndigo),
+                                _pillBadge(cert.certType, _kTrackGray,
+                                    const Color(0xFF4B5563)),
+                                _pillBadge(cert.category, _kTrackGray,
+                                    const Color(0xFF4B5563)),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              cert.title,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: _kTextPrimary,
+                              ),
+                            ),
+                            if (cert.aliases.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                cert.aliases.join(' · '),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: _kTextMuted,
+                                ),
+                              ),
+                            ],
+                            if (cert.agency.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                cert.agency,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: _kTextSecondary,
+                                ),
+                              ),
+                            ],
+                            if (cert.description.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                cert.description,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: Color(0xFF374151),
+                                  height: 1.5,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _sectionCard(Icons.info_outline_rounded, 'Overview', [
+                        _infoRow('Grade', cert.grade),
+                        _infoRow('Schedule Type', cert.scheduleType,
+                            showTopBorder: true),
+                        _infoRow('Eligibility', cert.eligibility,
+                            showTopBorder: true),
+                        _infoRow('Exam Format', cert.examFormat,
+                            showTopBorder: true),
+                        _infoRow('Pass Criteria', cert.passCriteria,
+                            showTopBorder: true),
+                        _infoRow(
+                          'Validity',
+                          cert.validityMonths == null
+                              ? 'Permanent'
+                              : '${cert.validityMonths} months',
+                          showTopBorder: true,
+                        ),
+                        if (cert.relatedJobs.isNotEmpty)
+                          _infoRow(
+                            'Related Jobs',
+                            cert.relatedJobs.join(', '),
+                            showTopBorder: true,
+                          ),
+                        if (cert.officialUrl.isNotEmpty)
+                          _infoRow('Official Site', cert.officialUrl,
+                              showTopBorder: true),
+                      ]),
+                      // 날짜순 정렬 + 가장 가까운 첫번째 일정 강조 표시
+                      if (sortedSchedules.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        _sectionCard(
+                          Icons.calendar_today_rounded,
+                          'Exam Schedules',
+                          sortedSchedules.asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final s = entry.value;
+                            final isNearest =
+                                idx == 0 && _scheduleSortAnchor(s) != null;
+                            return _buildScheduleItemCard(
+                              s,
+                              idx,
+                              isHighlightedNearest: isNearest,
+                              feeFmt: feeFmt,
+                              dateFmt: dateFmt,
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                      // 하단 달력 바로 추가 버튼 (기존 북마크 버튼과 동일한 크기: full width, height 48)
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          onPressed: _isBusy ? null : _openAddToCalendarSheet,
+                          icon: _isAddingToCalendar
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    color: _kIndigo,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.calendar_month_outlined,
+                                  color: _kIndigo,
+                                  size: 20,
+                                ),
+                          label: const Text(
+                            'Add to Calendar',
+                            style: TextStyle(
+                              color: _kIndigo,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            side: const BorderSide(
+                              color: _kIndigo,
+                              width: 1.2,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // 기존 북마크 토글 버튼
+                      if (widget.onToggleBookmark != null) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: OutlinedButton.icon(
+                            onPressed: _isBusy ? null : _handleBookmarkTap,
+                            icon: Icon(
+                              _isBookmarked
+                                  ? Icons.bookmark
+                                  : Icons.bookmark_border,
+                              color: _isBookmarked ? _kIndigo : _kTextPrimary,
+                              size: 20,
+                            ),
+                            label: Text(
+                              _isBookmarked
+                                  ? 'Saved in Scraped'
+                                  : 'Save Certification',
+                              style: TextStyle(
+                                color: _isBookmarked ? _kIndigo : _kTextPrimary,
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              side: BorderSide(
+                                color: _isBookmarked ? _kIndigo : _kBorderGray,
+                                width: 1.2,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (widget.onRegisterToMyCerts != null) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: ElevatedButton.icon(
+                            onPressed:
+                                _isBusy ? null : widget.onRegisterToMyCerts,
+                            icon: const Icon(Icons.add_rounded,
+                                color: _kIndigo, size: 20),
+                            label: const Text(
+                              'Add to My Certs',
+                              style: TextStyle(
+                                color: _kIndigo,
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _kSoftLavender,
+                              elevation: 0,
+                              shadowColor: Colors.transparent,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    cert.title,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: _kTextPrimary,
-                    ),
-                  ),
-                  if (cert.aliases.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      cert.aliases.join(' · '),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: _kTextMuted,
-                      ),
-                    ),
-                  ],
-                  if (cert.agency.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      cert.agency,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: _kTextSecondary,
-                      ),
-                    ),
-                  ],
-                  if (cert.description.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      cert.description,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: Color(0xFF374151),
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            _sectionCard(Icons.info_outline_rounded, 'Overview', [
-              _infoRow('Grade', cert.grade),
-              _infoRow('Schedule Type', cert.scheduleType,
-                  showTopBorder: true),
-              _infoRow('Eligibility', cert.eligibility,
-                  showTopBorder: true),
-              _infoRow('Exam Format', cert.examFormat,
-                  showTopBorder: true),
-              _infoRow('Pass Criteria', cert.passCriteria,
-                  showTopBorder: true),
-              _infoRow(
-                'Validity',
-                cert.validityMonths == null
-                    ? 'Permanent'
-                    : '${cert.validityMonths} months',
-                showTopBorder: true,
-              ),
-              if (cert.relatedJobs.isNotEmpty)
-                _infoRow(
-                  'Related Jobs',
-                  cert.relatedJobs.join(', '),
-                  showTopBorder: true,
-                ),
-              if (cert.officialUrl.isNotEmpty)
-                _infoRow('Official Site', cert.officialUrl,
-                    showTopBorder: true),
-            ]),
-            // 날짜순 정렬 + 가장 가까운 첫번째 일정 강조 표시
-            if (sortedSchedules.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              _sectionCard(
-                Icons.calendar_today_rounded,
-                'Exam Schedules',
-                sortedSchedules.asMap().entries.map((entry) {
-                  final idx = entry.key;
-                  final s = entry.value;
-                  final isNearest =
-                      idx == 0 && _scheduleSortAnchor(s) != null;
-                  return _buildScheduleItemCard(
-                    s,
-                    idx,
-                    isHighlightedNearest: isNearest,
-                    feeFmt: feeFmt,
-                    dateFmt: dateFmt,
-                  );
-                }).toList(),
-              ),
-            ],
-            // 하단 달력 바로 추가 버튼 (기존 북마크 버튼과 동일한 크기: full width, height 48)
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: OutlinedButton.icon(
-                onPressed: _isBusy ? null : _openAddToCalendarSheet,
-                icon: _isAddingToCalendar
-                    ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    color: _kIndigo,
-                    strokeWidth: 2,
-                  ),
-                )
-                    : const Icon(
-                  Icons.calendar_month_outlined,
-                  color: _kIndigo,
-                  size: 20,
-                ),
-                label: const Text(
-                  'Add to Calendar',
-                  style: TextStyle(
-                    color: _kIndigo,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(
-                    color: _kIndigo,
-                    width: 1.2,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-            // 기존 북마크 토글 버튼
-            if (widget.onToggleBookmark != null) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: OutlinedButton.icon(
-                  onPressed: _isBusy ? null : _handleBookmarkTap,
-                  icon: Icon(
-                    _isBookmarked
-                        ? Icons.bookmark
-                        : Icons.bookmark_border,
-                    color: _isBookmarked ? _kIndigo : _kTextPrimary,
-                    size: 20,
-                  ),
-                  label: Text(
-                    _isBookmarked
-                        ? 'Saved in Scraped'
-                        : 'Save Certification',
-                    style: TextStyle(
-                      color: _isBookmarked ? _kIndigo : _kTextPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    side: BorderSide(
-                      color: _isBookmarked ? _kIndigo : _kBorderGray,
-                      width: 1.2,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            if (widget.onRegisterToMyCerts != null) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  onPressed:
-                  _isBusy ? null : widget.onRegisterToMyCerts,
-                  icon: const Icon(Icons.add_rounded,
-                      color: _kIndigo, size: 20),
-                  label: const Text(
-                    'Add to My Certs',
-                    style: TextStyle(
-                      color: _kIndigo,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _kSoftLavender,
-                    elevation: 0,
-                    shadowColor: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }
@@ -2741,10 +2749,10 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
   }
 
   Widget _scheduleMetaRow(
-      String label,
-      String value, {
-        bool highlightValue = false,
-      }) {
+    String label,
+    String value, {
+    bool highlightValue = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(
@@ -2806,6 +2814,7 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
   DateTime? _acquiredDate;
   DateTime? _expiryDate;
   bool _isPermanent = true;
+  bool _triedSubmit = false;
 
   bool get _isEditing => widget.editingCert != null;
 
@@ -2876,15 +2885,23 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
   }
 
   Future<void> _pickDate({required bool isAcquired}) async {
-    final initial = isAcquired
-        ? (_acquiredDate ?? DateTime.now())
-        : (_expiryDate ?? DateTime.now().add(const Duration(days: 365)));
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final firstDate =
+        isAcquired ? DateTime(1990) : (_acquiredDate ?? DateTime(1990));
+    final lastDate = isAcquired ? today : DateTime(2100);
+
+    var initial = isAcquired
+        ? (_acquiredDate ?? today)
+        : (_expiryDate ?? today.add(const Duration(days: 365)));
+    if (initial.isBefore(firstDate)) initial = firstDate;
+    if (initial.isAfter(lastDate)) initial = lastDate;
 
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(1990),
-      lastDate: DateTime(2100),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
 
     if (picked == null) return;
@@ -2906,8 +2923,19 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
     });
   }
 
+  String? _validateExpiry() {
+    if (_isPermanent) return null;
+    if (_expiryDate == null) return 'Select an expiry date.';
+    if (_acquiredDate != null && _expiryDate!.isBefore(_acquiredDate!)) {
+      return "Can't be before acquired date.";
+    }
+    return null;
+  }
+
   void _submit() {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _triedSubmit = true);
+    final formValid = _formKey.currentState?.validate() ?? false;
+    if (!formValid || _validateExpiry() != null) return;
 
     final id = widget.editingCert?.id ??
         'mycert_${DateTime.now().microsecondsSinceEpoch}';
@@ -2917,7 +2945,7 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
       certId: _linkedCertId,
       title: _titleController.text.trim(),
       category: _categoryController.text.trim().isEmpty
-          ? '기타'
+          ? 'Other'
           : _categoryController.text.trim(),
       agency: _agencyController.text.trim(),
       gradeOrScore: _gradeController.text.trim(),
@@ -2972,14 +3000,16 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      _isEditing
-                          ? 'Edit My Certification'
-                          : 'Register My Certification',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: _kTextPrimary,
+                    Expanded(
+                      child: Text(
+                        _isEditing
+                            ? 'Edit My Certification'
+                            : 'Register My Certification',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: _kTextPrimary,
+                        ),
                       ),
                     ),
                     IconButton(
@@ -3026,9 +3056,10 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                 ],
                 TextFormField(
                   controller: _titleController,
+                  maxLength: 60,
                   decoration: _inputDecoration(
                     'Certification Name *',
-                    hint: 'e.g. 정보처리기사, SQLD, TOEIC',
+                    hint: 'e.g. SQLD, TOEIC, OPIc',
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? 'Please enter a certification name.'
@@ -3040,9 +3071,10 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                     Expanded(
                       child: TextFormField(
                         controller: _categoryController,
+                        maxLength: 30,
                         decoration: _inputDecoration(
                           'Category',
-                          hint: 'e.g. IT/소프트웨어',
+                          hint: 'e.g. IT/Software',
                         ),
                       ),
                     ),
@@ -3050,9 +3082,10 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                     Expanded(
                       child: TextFormField(
                         controller: _gradeController,
+                        maxLength: 20,
                         decoration: _inputDecoration(
                           'Grade / Score',
-                          hint: 'e.g. 기사, 920점',
+                          hint: 'e.g. Level 1, 920',
                         ),
                       ),
                     ),
@@ -3061,13 +3094,15 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _agencyController,
+                  maxLength: 50,
                   decoration: _inputDecoration(
                     'Issuing Agency',
-                    hint: 'e.g. 한국산업인력공단',
+                    hint: 'e.g. HRD Korea',
                   ),
                 ),
                 const SizedBox(height: 12),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: InkWell(
@@ -3097,7 +3132,10 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                             : () => _pickDate(isAcquired: false),
                         borderRadius: BorderRadius.circular(12),
                         child: InputDecorator(
-                          decoration: _inputDecoration('Expiry Date'),
+                          decoration: _inputDecoration('Expiry Date').copyWith(
+                            errorText: _triedSubmit ? _validateExpiry() : null,
+                            errorMaxLines: 4,
+                          ),
                           child: Text(
                             _isPermanent
                                 ? 'Permanent'
@@ -3133,6 +3171,7 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                 ),
                 TextFormField(
                   controller: _licenseNoController,
+                  maxLength: 30,
                   decoration: _inputDecoration(
                     'License Number (Optional)',
                     hint: 'e.g. SQLD-0541234',
@@ -3142,6 +3181,7 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                 TextFormField(
                   controller: _memoController,
                   maxLines: 2,
+                  maxLength: 200,
                   decoration: _inputDecoration(
                     'Memo (Optional)',
                     hint: 'Additional notes',
