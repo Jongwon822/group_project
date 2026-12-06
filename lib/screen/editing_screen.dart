@@ -29,7 +29,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
    _showSnackBar() — 화면 하단에 성공, 실패 메시지 표시
 */
 
-//DB 처리·직군 선택·화면 이동·초안 이어 쓰기·자소서 조회 및 세부적인 디자인 AI 활용
+//DB 처리·직군 선택·화면 이동·초안 이어 쓰기·자소서 조회, 오류 처리 및 전반적인 코드와 세부적인 디자인 AI 활용
 
 class EditingScreen extends StatefulWidget {
   final UserData ud; //로그인한 사용자의 초안과 첨삭 설정
