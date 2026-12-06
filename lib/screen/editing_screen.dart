@@ -7,29 +7,31 @@ import 'package:group_project/data/network.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 /*
-자소서 첨삭 화면 구조
+자소서 첨삭 화면 구조 — _EditingScreenState
 
 1. 화면 초기화와 자원 해제
 
 2. 자소서 작성과 AI 첨삭 요청
-   _askToContinueDraft() — 초안 이어 쓰기 확인
-   resetAll() — 작성칸 및 첨삭 결과 초기화
-   _requestReview() — AI첨삭 요청
+   _askToContinueDraft() — 이전 초안 이어 쓰기 확인
+   resetAll() — 작성칸 및 첨삭결과 초기화
+   _requestReview() — 첨삭요청 및 결과 반영
 
 3. 첨삭 결과 확인과 저장
-   _editResult() — 첨삭 리포트, 원문 탭 표시
-   _copyReview() — 첨삭 리포트 복사
-   _saveResume() — 이름 확인 후 원문 및 첨삭 결과 저장
+   _editResult() — 첨삭결과 및 원문탭 표시
+   _copyReview() — 첨삭결과 복사
+   _saveResume() — 이름 입력 후 원문 및 첨삭 결과 저장
 
 4. 저장한 자소서 관리
-   _openSavedResumes() — 자소서 목록 조회, 불러오기, 삭제
+   _openSavedResumes() — 목록조회, 작성칸에 불러오기, 개별·전체 선택
+     cancelSelection() — 뒤로가기 또는 Cancel로 선택 모드 종료
+     deleteSelected() — 선택한 자소서와 연결된 면접기록 일괄 삭제
 
-5. 공통으로 사용할 확인창 및 안내
+5. 공통 확인창 및 안내
    _confirmResumeAction() — 이어 쓰기, 불러오기, 삭제 확인
-   _showSnackBar() — 화면 하단에 성공, 실패 메시지 표시
+   _showSnackBar() — 화면 하단에 성공·실패 안내 표시
 */
 
-//DB 처리·직군 선택·화면 이동·초안 이어 쓰기·자소서 조회, 오류 처리 및 전반적인 코드와 세부적인 디자인 AI 활용
+//DB 처리·직군 선택·화면 이동·초안 이어 쓰기·자소서 조회 및 삭제, 오류 처리 및 전반적인 코드와 세부적인 디자인 AI 활용
 
 class EditingScreen extends StatefulWidget {
   final UserData ud; //로그인한 사용자의 초안과 첨삭 설정
@@ -958,6 +960,14 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
       MaterialPageRoute<Map<String, Object?>>(
         builder: (_) => StatefulBuilder(
           builder: (listContext, setListState) {
+            void cancelSelection() {
+              if (isDeleting) return;
+
+              setListState(() {
+                selectedIds.clear();
+                isSelecting = false;
+              });
+            }
             Future<void> deleteSelected() async {
               if (selectedIds.isEmpty || isDeleting) return;
 
@@ -1021,6 +1031,14 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                   final visibleResumes = snapshot.data
                       ?.where((resume) => !deletedIds.contains(resume['id']))
                       .toList();
+
+                  final visibleIds = visibleResumes
+                      ?.map((resume) => resume['id'] as String)
+                      .toSet() ??
+                      <String>{};
+
+                  final allSelected =
+                      visibleIds.isNotEmpty && selectedIds.containsAll(visibleIds);
 
                   final Widget body;
                   if (snapshot.hasError) {
@@ -1142,27 +1160,43 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                   return Scaffold(
                     backgroundColor: Colors.white,
                     appBar: AppBar(
+                      leading: isSelecting
+                          ? BackButton(onPressed: cancelSelection)
+                          : null,
                       backgroundColor: Colors.white,
                       scrolledUnderElevation: 0,
                       centerTitle: true,
-                      title: Text(
-                        isSelecting ? '${selectedIds.length} selected' : 'Saved Cover Letters',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      title: const Text(
+                        'Saved Cover Letters',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                       ),
                       actions: [
-                        if (isSelecting)
+                        if (isSelecting) ...[
+                          Tooltip(
+                            message: allSelected ? 'Deselect All' : 'Select All',
+                            child: Checkbox(
+                              value: allSelected,
+                              shape: const CircleBorder(),
+                              activeColor: const Color(0xFF4F46E5),
+                              semanticLabel: allSelected ? 'Deselect All' : 'Select All',
+                              onChanged: isDeleting || visibleIds.isEmpty
+                                  ? null
+                                  : (checked) {
+                                setListState(() {
+                                  if (checked == true) {
+                                    selectedIds.addAll(visibleIds);
+                                  } else {
+                                    selectedIds.removeAll(visibleIds);
+                                  }
+                                });
+                              },
+                            ),
+                          ),
                           TextButton(
-                            onPressed: isDeleting
-                                ? null
-                                : () => setListState(() {
-                              selectedIds.clear();
-                              isSelecting = false;
-                            }),
+                            onPressed: isDeleting ? null : cancelSelection,
                             child: const Text('Cancel'),
-                          )
+                          ),
+                        ]
                         else
                           Theme(
                             data: Theme.of(context).copyWith(
@@ -1225,7 +1259,11 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                               ),
                             )
                                 : Text(
-                              'Delete (${selectedIds.length})',
+                              switch (selectedIds.length) {
+                                0 => 'Delete Cover Letters',
+                                1 => 'Delete 1 Cover Letter',
+                                _ => 'Delete ${selectedIds.length} Cover Letters',
+                              },
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
