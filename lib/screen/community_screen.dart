@@ -960,6 +960,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
       widget.initialCategory ??
       communityCategories.first;
   bool _saving = false;
+  String? _newPostId;
   late final TextEditingController _companyController =
       TextEditingController(text: widget.editing?.company ?? '');
   late final TextEditingController _positionController =
@@ -975,6 +976,7 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
       _companyController.text.trim().isNotEmpty &&
       _interviewResult.isNotEmpty &&
       _difficulty > 0;
+
 
   bool get _canSave =>
       !_saving &&
@@ -1001,7 +1003,9 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
       final String result = _isInterview ? _interviewResult : '';
       final int difficulty = _isInterview ? _difficulty : 0;
       if (editing == null) {
+        _newPostId ??= CommunityManager.newPostId();
         await CommunityManager.addPost(
+          postId: _newPostId,
           author: widget.ud,
           category: _category,
           title: _titleController.text,

@@ -18,6 +18,7 @@ const int hideReportCount = 3;
 
 const String interviewCategory = '면접후기';
 const List<String> interviewResults = ['Passed', 'Failed', 'Pending'];
+
 // 게시글 1개
 class Post {
   final String id;
@@ -199,7 +200,10 @@ class CommunityManager {
   }
 
   // 새 글 작성
+  static String newPostId() => _postsRef.doc().id;
+
   static Future<void> addPost({
+    String? postId,
     required UserData author,
     required String category,
     required String title,
@@ -209,7 +213,7 @@ class CommunityManager {
     String interviewResult = '',
     int difficulty = 0,
   }) async {
-    final docRef = _postsRef.doc(); // 새 문서 id 자동 생성
+    final docRef = _postsRef.doc(postId); // 새 문서 id 자동 생성
     final post = Post(
       id: docRef.id,
       authorId: author.id,
