@@ -1328,10 +1328,11 @@ Do not add explanations or Markdown code fences.
       final sessionId =
           ResumeDatabase.newInterviewSessionId(widget.userId, widget.resumeId);
 
+      final practiceScreen = _interviewPracticeScreen(sessionId, questions);
       final saved = await Navigator.push<bool>(
         context,
         MaterialPageRoute<bool>(
-          builder: (_) => _interviewPracticeScreen(sessionId, questions),
+          builder: (_) => practiceScreen,
         ),
       );
 
