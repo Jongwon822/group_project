@@ -267,12 +267,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                         children: [
                           Icon(Icons.wifi_off, color: Colors.white, size: 16),
                           SizedBox(width: 8),
-                          Text(
-                            'Unstable connection. Some features may be unavailable.',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                          Flexible(
+                            child: Text(
+                              'Unstable connection. Some features may be unavailable.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
@@ -280,7 +283,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-              Expanded(child: child ?? const SizedBox.shrink()),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: _isOffline,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
             ],
           );
         },
