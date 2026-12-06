@@ -786,8 +786,39 @@ class _PostWriteScreenState extends State<_PostWriteScreen> {
     }
   }
 
+  bool get _isDirty {
+    final Post? editing = widget.editing;
+    if (editing == null) {
+      return _titleController.text.trim().isNotEmpty ||
+          _contentController.text.trim().isNotEmpty;
+    }
+    return _titleController.text != editing.title ||
+        _contentController.text != editing.content ||
+        _category != editing.category;
+  }
+
+  Future<void> _onPopInvoked(bool didPop, Object? result) async {
+    if (didPop) return;
+    final bool ok = await _confirm(
+      context,
+      'Discard changes?',
+      'What you have written will be lost.',
+      'Discard',
+    );
+    if (!ok || !mounted) return;
+    Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isDirty,
+      onPopInvokedWithResult: _onPopInvoked,
+      child: _buildScaffold(),
+    );
+  }
+
+  Widget _buildScaffold() {
     return Scaffold(
       appBar: AppBar(
         title: Text(
