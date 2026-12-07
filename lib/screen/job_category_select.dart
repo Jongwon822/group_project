@@ -278,7 +278,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
                 text: TextSpan(
                   style: const TextStyle(fontSize: 13, color: Colors.black),
                   children: [
-                    if (pageCounter == 1) ...[
+                    if (pageCounter == 0) ...[
                       TextSpan(
                           text:
                               '${_humanitiesJobs.length + _scienceJobs.length}',
