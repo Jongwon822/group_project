@@ -550,6 +550,19 @@ class UserManager {
     return ud;
   }
 
+  static Future<UserData?> findByNameAndPassword(
+      String name, String password) async {
+    final snapshot = await Network.run(() => _usersRef
+        .where('name', isEqualTo: name)
+        .where('password', isEqualTo: password)
+        .limit(1)
+        .get(const GetOptions(source: Source.server)));
+    if (snapshot.docs.isEmpty) return null;
+    final rawData = snapshot.docs.first.data();
+    if (rawData == null) return null;
+    return UserData.fromJson(Map<String, dynamic>.from(rawData as Map));
+  }
+
   // Firebase에서 전체 유저 문서를 불러와 uds에 저장 (로그인 시도 / 계정 찾기 시 호출)
   static Future<void> load() async {
     try {

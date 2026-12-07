@@ -303,26 +303,14 @@ class _PasswordFinderScreenState extends State<PasswordFinderScreen> {
 
   Future<String?> _isUserExits(
       String text1, String text2, String target) async {
-    await UserManager.load();
+    if (text1.isEmpty || text2.isEmpty) return null;
     if (target == 'id') {
-      UserData? ud = UserManager.uds
-          .where((ud) => ud.name == text1 && ud.password == text2)
-          .firstOrNull;
-      if (ud != null) {
-        return ud.id;
-      } else {
-        return null;
-      }
-    } else {
-      UserData? ud = UserManager.uds
-          .where((ud) => ud.name == text1 && ud.id == text2)
-          .firstOrNull;
-      if (ud != null) {
-        return ud.password;
-      } else {
-        return null;
-      }
+      final ud = await UserManager.findByNameAndPassword(text1, text2);
+      return ud?.id;
     }
+    final ud = await UserManager.fetchUser(text2.toLowerCase());
+    if (ud == null || ud.name != text1) return null;
+    return ud.password;
   }
 
   Future<void> _onFindPressed() async {

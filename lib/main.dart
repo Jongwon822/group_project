@@ -248,7 +248,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       // 앱 전체의 화면 이동을 담당하는 Navigator에 키 연결
         navigatorKey: _navigatorKey,
         scaffoldMessengerKey: _scaffoldMessengerKey,//ai를 통해 버그 찾아냄
-        title: '우리가 만든 앱',
+        title: 'Prepi',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           scaffoldBackgroundColor: Colors.white,
