@@ -3097,6 +3097,16 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
 
   bool get _isEditing => widget.editingCert != null;
 
+  DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  Certification? get _selectedMasterCert {
+    if (_linkedCertId == null) return null;
+    for (final c in widget.allCerts) {
+      if (c.id == _linkedCertId) return c;
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -3119,8 +3129,10 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
         TextEditingController(text: edit?.licenseNumber ?? '');
     _memoController = TextEditingController(text: edit?.memo ?? '');
 
-    _acquiredDate = edit?.acquiredDate;
-    _expiryDate = edit?.expiryDate;
+    _acquiredDate =
+    edit?.acquiredDate != null ? _dateOnly(edit!.acquiredDate!) : null;
+    _expiryDate =
+    edit?.expiryDate != null ? _dateOnly(edit!.expiryDate!) : null;
     _isPermanent = edit != null
         ? edit.expiryDate == null
         : (master?.validityMonths == null);
@@ -3135,6 +3147,25 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
     _licenseNoController.dispose();
     _memoController.dispose();
     super.dispose();
+  }
+
+  Future<void> _openMasterCertPicker() async {
+    FocusScope.of(context).unfocus();
+    final selected = await showModalBottomSheet<Certification>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _MasterCertSearchSheet(
+        allCerts: widget.allCerts,
+        selectedCertId: _linkedCertId,
+      ),
+    );
+    if (selected != null && mounted) {
+      _applyMasterCert(selected);
+    }
   }
 
   void _applyMasterCert(Certification? cert) {
@@ -3164,15 +3195,19 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
   }
 
   Future<void> _pickDate({required bool isAcquired}) async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = _dateOnly(DateTime.now());
+    final acquiredDay =
+    _acquiredDate != null ? _dateOnly(_acquiredDate!) : null;
+    final expiryDay = _expiryDate != null ? _dateOnly(_expiryDate!) : null;
+
+    // 만료일 선택 시 취득일 이전 날짜는 달력에서 아예 선택 불가 처리
     final firstDate =
-        isAcquired ? DateTime(1990) : (_acquiredDate ?? DateTime(1990));
+    isAcquired ? DateTime(1990) : (acquiredDay ?? DateTime(1990));
     final lastDate = isAcquired ? today : DateTime(2100);
 
     var initial = isAcquired
-        ? (_acquiredDate ?? today)
-        : (_expiryDate ?? today.add(const Duration(days: 365)));
+        ? (acquiredDay ?? today)
+        : (expiryDay ?? (acquiredDay ?? today).add(const Duration(days: 365)));
     if (initial.isBefore(firstDate)) initial = firstDate;
     if (initial.isAfter(lastDate)) initial = lastDate;
 
@@ -3181,23 +3216,44 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
       initialDate: initial,
       firstDate: firstDate,
       lastDate: lastDate,
+      selectableDayPredicate: isAcquired
+          ? null
+          : (day) {
+        if (acquiredDay == null) return true;
+        return !_dateOnly(day).isBefore(acquiredDay);
+      },
     );
 
     if (picked == null) return;
+    final pickedDay = _dateOnly(picked);
+
     setState(() {
       if (isAcquired) {
-        _acquiredDate = picked;
-        if (!_isPermanent &&
-            _linkedValidityMonths != null &&
-            _expiryDate == null) {
-          _expiryDate = DateTime(
-            picked.year,
-            picked.month + _linkedValidityMonths!,
-            picked.day,
-          );
+        _acquiredDate = pickedDay;
+        if (!_isPermanent) {
+          // 취득일을 기존 만료일보다 뒤로 변경한 경우 자동 보정
+          if (_expiryDate != null &&
+              _dateOnly(_expiryDate!).isBefore(pickedDay)) {
+            if (_linkedValidityMonths != null) {
+              _expiryDate = DateTime(
+                pickedDay.year,
+                pickedDay.month + _linkedValidityMonths!,
+                pickedDay.day,
+              );
+            } else {
+              _expiryDate = null;
+            }
+          } else if (_linkedValidityMonths != null && _expiryDate == null) {
+            _expiryDate = DateTime(
+              pickedDay.year,
+              pickedDay.month + _linkedValidityMonths!,
+              pickedDay.day,
+            );
+          }
         }
       } else {
-        _expiryDate = picked;
+        if (acquiredDay != null && pickedDay.isBefore(acquiredDay)) return;
+        _expiryDate = pickedDay;
       }
     });
   }
@@ -3205,7 +3261,8 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
   String? _validateExpiry() {
     if (_isPermanent) return null;
     if (_expiryDate == null) return 'Select an expiry date.';
-    if (_acquiredDate != null && _expiryDate!.isBefore(_acquiredDate!)) {
+    if (_acquiredDate != null &&
+        _dateOnly(_expiryDate!).isBefore(_dateOnly(_acquiredDate!))) {
       return "Can't be before acquired date.";
     }
     return null;
@@ -3265,6 +3322,7 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final dateFmt = DateFormat('yyyy.MM.dd');
+    final selectedMaster = _selectedMasterCert;
 
     return SafeArea(
       child: Padding(
@@ -3301,35 +3359,42 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                 ),
                 const SizedBox(height: 16),
                 if (!_isEditing && widget.allCerts.isNotEmpty) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue:
-                        widget.allCerts.any((c) => c.id == _linkedCertId)
-                            ? _linkedCertId
-                            : null,
-                    decoration: _inputDecoration(
-                      'Select from DB (Optional)',
-                      hint: 'Or enter manually below',
-                    ),
-                    dropdownColor: Colors.white,
-                    isExpanded: true,
-                    items: widget.allCerts
-                        .map(
-                          (c) => DropdownMenuItem<String>(
-                            value: c.id,
+                  InkWell(
+                    onTap: _openMasterCertPicker,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InputDecorator(
+                      decoration: _inputDecoration('Select from DB (Optional)'),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.search,
+                            size: 18,
+                            color: _kTextMuted,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
                             child: Text(
-                              c.title,
+                              selectedMaster?.title ??
+                                  'Search certification from DB',
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14),
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: selectedMaster != null
+                                    ? _kTextPrimary
+                                    : _kTextMuted,
+                              ),
                             ),
                           ),
-                        )
-                        .toList(),
-                    onChanged: (id) {
-                      if (id == null) return;
-                      final found =
-                          widget.allCerts.firstWhere((c) => c.id == id);
-                      _applyMasterCert(found);
-                    },
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 20,
+                            color: _kTextSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -3419,8 +3484,8 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                             _isPermanent
                                 ? 'Permanent'
                                 : (_expiryDate != null
-                                    ? dateFmt.format(_expiryDate!)
-                                    : 'Select date'),
+                                ? dateFmt.format(_expiryDate!)
+                                : 'Select date'),
                             style: TextStyle(
                               fontSize: 14,
                               color: _isPermanent || _expiryDate == null
@@ -3444,7 +3509,16 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                   onChanged: (value) {
                     setState(() {
                       _isPermanent = value;
-                      if (value) _expiryDate = null;
+                      if (value) {
+                        _expiryDate = null;
+                      } else if (_acquiredDate != null &&
+                          _linkedValidityMonths != null) {
+                        _expiryDate = DateTime(
+                          _acquiredDate!.year,
+                          _acquiredDate!.month + _linkedValidityMonths!,
+                          _acquiredDate!.day,
+                        );
+                      }
                     });
                   },
                 ),
@@ -3491,6 +3565,209 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// DB에 있는 자격증 추가할 때
+class _MasterCertSearchSheet extends StatefulWidget {
+  final List<Certification> allCerts;
+  final String? selectedCertId;
+
+  const _MasterCertSearchSheet({
+    required this.allCerts,
+    this.selectedCertId,
+  });
+
+  @override
+  State<_MasterCertSearchSheet> createState() => _MasterCertSearchSheetState();
+}
+
+class _MasterCertSearchSheetState extends State<_MasterCertSearchSheet> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Certification> get _filteredCerts {
+    final q = _query.trim().toLowerCase();
+    final list = q.isEmpty
+        ? List<Certification>.from(widget.allCerts)
+        : widget.allCerts.where((cert) {
+      return cert.title.toLowerCase().contains(q) ||
+          cert.agency.toLowerCase().contains(q) ||
+          cert.category.toLowerCase().contains(q) ||
+          cert.aliases.any((a) => a.toLowerCase().contains(q));
+    }).toList();
+
+    list.sort((a, b) => a.title.compareTo(b.title));
+    return list;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final filtered = _filteredCerts;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * 0.72,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 12, 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Select Certification from DB',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: _kTextPrimary,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close, color: _kTextSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Container(
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: _kSurfaceGray,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _kBorderGray),
+                  ),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 12),
+                      const Icon(Icons.search, color: _kTextMuted, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (value) => setState(() => _query = value),
+                          style: const TextStyle(fontSize: 14),
+                          decoration: const InputDecoration(
+                            hintText: 'Search name, agency, or category',
+                            hintStyle: TextStyle(
+                              color: _kTextMuted,
+                              fontSize: 14,
+                            ),
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ),
+                      if (_query.isNotEmpty)
+                        IconButton(
+                          icon: const Icon(
+                            Icons.close,
+                            size: 18,
+                            color: _kTextMuted,
+                          ),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+                child: Text(
+                  '${filtered.length} ${filtered.length == 1 ? 'cert' : 'certs'}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: _kTextSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              const Divider(height: 1, thickness: 1, color: _kBorderGray),
+              Expanded(
+                child: filtered.isEmpty
+                    ? const Center(
+                  child: Text(
+                    'No matching certifications found.',
+                    style: TextStyle(color: _kTextMuted, fontSize: 14),
+                  ),
+                )
+                    : ListView.separated(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, __) => const Divider(
+                    height: 1,
+                    indent: 20,
+                    endIndent: 20,
+                    color: Color(0xFFF3F4F6),
+                  ),
+                  itemBuilder: (context, index) {
+                    final cert = filtered[index];
+                    final isSelected = cert.id == widget.selectedCertId;
+                    final meta = cert.agency.isNotEmpty
+                        ? '${cert.agency} · ${cert.category}'
+                        : cert.category;
+
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 2,
+                      ),
+                      onTap: () => Navigator.pop(context, cert),
+                      title: Text(
+                        cert.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSelected ? _kIndigo : _kTextPrimary,
+                        ),
+                      ),
+                      subtitle: meta.isNotEmpty
+                          ? Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: _kTextSecondary,
+                        ),
+                      )
+                          : null,
+                      trailing: isSelected
+                          ? const Icon(
+                        Icons.check_rounded,
+                        color: _kIndigo,
+                        size: 20,
+                      )
+                          : null,
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
