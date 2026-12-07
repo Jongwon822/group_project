@@ -35,13 +35,15 @@ enum _JobSort {
 
 class JobListScreen extends StatefulWidget {
   final UserData ud;
+  final Announcement? initialJob;
 
-  const JobListScreen({super.key, required this.ud});
+  const JobListScreen({super.key, required this.ud, this.initialJob});
 
   @override
   State<JobListScreen> createState() => _JobListScreenState();
 }
 
+// AI 사용 코드
 class _JobListScreenState extends State<JobListScreen> {
   final TextEditingController _searchController = TextEditingController();
 
@@ -49,6 +51,10 @@ class _JobListScreenState extends State<JobListScreen> {
   bool _isLoading = false;
   String? _errorMessage;
   bool _isMutatingJobs = false;
+  bool _isFetchingJobs = false;
+  bool _isReRecommending = false;
+
+  Announcement? _pendingInitialJob;
 
   _JobTab _selectedTab = _JobTab.all;
   _JobSort _sort = _JobSort.recommended;
@@ -72,7 +78,7 @@ class _JobListScreenState extends State<JobListScreen> {
   bool _shouldNotifySaveError = false;
 
   // 변경 작업 총괄
-  bool get _isMutating => _isMutatingJobs || _isSavingBookmark;
+  bool get _isBusy => _isMutatingJobs || _isSavingBookmark || _isReRecommending;
 
   Set<String> get _recommendedIds => widget.ud.ancList.map((e) => e.id).toSet();
 
@@ -91,7 +97,11 @@ class _JobListScreenState extends State<JobListScreen> {
   @override
   void initState() {
     super.initState();
-    _loadAllJobs();
+    _pendingInitialJob = widget.initialJob;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _loadAllJobs(showSnackBarOnError: _pendingInitialJob != null);
+    });
   }
 
   @override
@@ -101,11 +111,42 @@ class _JobListScreenState extends State<JobListScreen> {
     super.dispose();
   }
 
+
+  Future<void> _openJobDetail(Announcement anc) async {
+    final isRecommended = _recommendedIds.contains(anc.id);
+    final isBookmarked = _bookmarkedIds.contains(anc.id);
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JobDetailPage(
+          ud: widget.ud,
+          anc: anc,
+          isRecommended: isRecommended,
+          initialIsBookmarked: isBookmarked,
+          onToggleBookmark: () => _toggleBookmark(anc.id),
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+
   Future<void> _loadAllJobs({bool showSnackBarOnError = false}) async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+
+    if (_isFetchingJobs || _isReRecommending) return;
+    _isFetchingJobs = true;
+
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
+    touchBlock(context, true);
+
+    Announcement? jobToAutoOpen;
+    bool missingInitialJob = false;
 
     try {
       final jobs = await JobRecommendationService.fetchAllJobsFromDb();
@@ -135,13 +176,29 @@ class _JobListScreenState extends State<JobListScreen> {
         _isLoading = false;
       });
       _cleanupGhostBookmarks();
+
+      // 홈에서 선택한 추천 공고가 있으면 최신 전체 목록에서 매칭해 상세 페이지로 자동 연결
+      if (_pendingInitialJob != null) {
+        final targetId = _pendingInitialJob!.id;
+        _pendingInitialJob = null;
+
+        for (final job in jobs) {
+          if (job.id == targetId) {
+            jobToAutoOpen = job;
+            break;
+          }
+        }
+        if (jobToAutoOpen == null) {
+          missingInitialJob = true;
+        }
+      }
     } on NetworkException catch (e) {
       if (!mounted) return;
       setState(() {
         _errorMessage = e.message;
         _isLoading = false;
       });
-      if (showSnackBarOnError) {
+      if (showSnackBarOnError || _pendingInitialJob != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
       }
@@ -153,9 +210,146 @@ class _JobListScreenState extends State<JobListScreen> {
         _errorMessage = msg;
         _isLoading = false;
       });
-      if (showSnackBarOnError) {
+      if (showSnackBarOnError || _pendingInitialJob != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text(msg)));
+      }
+    } finally {
+      clearTouchBlock(context);
+      _isFetchingJobs = false;
+      if (mounted && _isLoading) {
+        setState(() => _isLoading = false);
+      }
+    }
+
+    if (!mounted) return;
+    if (jobToAutoOpen != null) {
+      await _openJobDetail(jobToAutoOpen);
+    } else if (missingInitialJob) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This job posting is no longer available.'),
+        ),
+      );
+    }
+  }
+
+  // AI 사용 코드
+  Future<void> _confirmAndReRecommendJobs() async {
+    if (_isBusy) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text(
+            'Re-recommend Jobs',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+          content: const Text(
+            'Update your AI-recommended jobs based on your current target roles and companies?',
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.5,
+              color: Colors.black87,
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(
+                  color: Colors.grey,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text(
+                'Update',
+                style: TextStyle(
+                  color: _kIndigo,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+    await _reRecommendJobs();
+  }
+
+  // AI 사용 코드
+  Future<void> _reRecommendJobs() async {
+    if (_isBusy) return;
+
+    setState(() {
+      _isReRecommending = true;
+      _errorMessage = null;
+    });
+    touchBlock(context, true);
+
+    try {
+      if (!await Network.isOnline()) {
+        throw Network.offline;
+      }
+
+      final latestJobs = await JobRecommendationService.fetchAllJobsFromDb();
+      final count = await JobRecommendationService.syncRecommendedJobs(
+        widget.ud,
+        saveToDb: true,
+        cachedAllJobs: latestJobs,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _allJobs = latestJobs;
+        _pendingInitialJob = null;
+      });
+      _cleanupGhostBookmarks();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count > 0
+                ? 'Updated recommendations: $count ${count == 1 ? 'job' : 'jobs'} matched.'
+                : 'No matching jobs found for your current preferences.',
+          ),
+        ),
+      );
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:
+          Text('Failed to update job recommendations. Please try again.'),
+        ),
+      );
+    } finally {
+      clearTouchBlock(context);
+      if (mounted) {
+        setState(() => _isReRecommending = false);
       }
     }
   }
@@ -506,12 +700,55 @@ class _JobListScreenState extends State<JobListScreen> {
     );
   }
 
+  Widget _buildReRecommendOverlay() {
+    return Positioned.fill(
+      child: ColoredBox(
+        color: const Color(0x55000000),
+        child: Center(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(color: _kIndigo),
+                SizedBox(height: 16),
+                Text(
+                  'Updating job recommendations...',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: _kTextPrimary,
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Please wait a moment.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: _kTextSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final jobs = _filteredJobs;
 
     return PopScope(
-      canPop: !_isMutating,
+      canPop: !_isBusy,
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
@@ -528,8 +765,29 @@ class _JobListScreenState extends State<JobListScreen> {
           scrolledUnderElevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.black),
-            onPressed: _isMutating ? null : () => Navigator.pop(context),
+            onPressed: _isBusy ? null : () => Navigator.pop(context),
           ),
+          actions: [
+            IconButton(
+              tooltip: 'Re-recommend Jobs',
+              onPressed: _isBusy ? null : _confirmAndReRecommendJobs,
+              icon: _isReRecommending
+                  ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  color: _kIndigo,
+                  strokeWidth: 2,
+                ),
+              )
+                  : const Icon(
+                Icons.auto_awesome_rounded,
+                color: _kIndigo,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(1),
             child: Divider(
@@ -539,110 +797,113 @@ class _JobListScreenState extends State<JobListScreen> {
             ),
           ),
         ),
-        body: Column(
+        body: Stack(
           children: [
-            // 전체 / 스크랩 세그먼트 탭
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-              child: _buildSegmentedTabBar(),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Container(
-                height: 44,
-                decoration: BoxDecoration(
-                  color: _kSurfaceGray,
-                  borderRadius: BorderRadius.circular(12),
+            Column(
+              children: [
+                // 전체 / 스크랩 세그먼트 탭
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: _buildSegmentedTabBar(),
                 ),
-                child: Row(
-                  children: [
-                    const SizedBox(width: 14),
-                    const Icon(Icons.search, color: _kTextMuted, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (value) =>
-                            setState(() => _searchQuery = value),
-                        style: const TextStyle(fontSize: 14),
-                        decoration: const InputDecoration(
-                          hintText: 'Search jobs, companies, or roles',
-                          hintStyle: TextStyle(
-                            color: _kTextMuted,
-                            fontSize: 14,
-                          ),
-                          border: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
+
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: _kSurfaceGray,
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    if (_searchQuery.isNotEmpty)
-                      IconButton(
-                        icon: const Icon(
-                          Icons.close,
-                          size: 18,
-                          color: _kTextMuted,
-                        ),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      ),
-                    IconButton(
-                      onPressed: _openFilterSheet,
-                      icon: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Icon(
-                            Icons.tune,
-                            size: 20,
-                            color:
-                                _hasActiveFilter ? _kIndigo : _kTextSecondary,
-                          ),
-                          if (_hasActiveFilter)
-                            Positioned(
-                              right: -2,
-                              top: -2,
-                              child: Container(
-                                width: 7,
-                                height: 7,
-                                decoration: const BoxDecoration(
-                                  color: _kIndigo,
-                                  shape: BoxShape.circle,
-                                ),
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 14),
+                        const Icon(Icons.search, color: _kTextMuted, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _searchController,
+                            onChanged: (value) =>
+                                setState(() => _searchQuery = value),
+                            style: const TextStyle(fontSize: 14),
+                            decoration: const InputDecoration(
+                              hintText: 'Search jobs, companies, or roles',
+                              hintStyle: TextStyle(
+                                color: _kTextMuted,
+                                fontSize: 14,
                               ),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: EdgeInsets.zero,
                             ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // 건수 & 정렬 드롭다운
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${jobs.length} ${jobs.length == 1 ? 'job' : 'jobs'}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: _kTextSecondary,
-                      fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        if (_searchQuery.isNotEmpty)
+                          IconButton(
+                            icon: const Icon(
+                              Icons.close,
+                              size: 18,
+                              color: _kTextMuted,
+                            ),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                        IconButton(
+                          onPressed: _openFilterSheet,
+                          icon: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(
+                                Icons.tune,
+                                size: 20,
+                                color: _hasActiveFilter
+                                    ? _kIndigo
+                                    : _kTextSecondary,
+                              ),
+                              if (_hasActiveFilter)
+                                Positioned(
+                                  right: -2,
+                                  top: -2,
+                                  child: Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: const BoxDecoration(
+                                      color: _kIndigo,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  PopupMenuButton<_JobSort>(
-                    color: Colors.white,
-                    initialValue: _sort,
-                    onSelected: (value) => setState(() => _sort = value),
-                    itemBuilder: (context) => _JobSort.values
-                        .map(
-                          (s) => PopupMenuItem<_JobSort>(
+                ),
+
+                // 건수 & 정렬 드롭다운
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${jobs.length} ${jobs.length == 1 ? 'job' : 'jobs'}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: _kTextSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      PopupMenuButton<_JobSort>(
+                        color: Colors.white,
+                        initialValue: _sort,
+                        onSelected: (value) => setState(() => _sort = value),
+                        itemBuilder: (context) => _JobSort.values
+                            .map(
+                              (s) => PopupMenuItem<_JobSort>(
                             value: s,
                             child: Text(
                               s.label,
@@ -655,35 +916,38 @@ class _JobListScreenState extends State<JobListScreen> {
                             ),
                           ),
                         )
-                        .toList(),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _sort.label,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF374151),
-                            fontWeight: FontWeight.w500,
-                          ),
+                            .toList(),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _sort.label,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Color(0xFF374151),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            const Icon(
+                              Icons.keyboard_arrow_down,
+                              size: 18,
+                              color: Color(0xFF374151),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 2),
-                        const Icon(
-                          Icons.keyboard_arrow_down,
-                          size: 18,
-                          color: Color(0xFF374151),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
+                ),
 
-            // 리스트 출력
-            Expanded(
-              child: _buildJobListBody(jobs),
+                // 리스트 출력
+                Expanded(
+                  child: _buildJobListBody(jobs),
+                ),
+              ],
             ),
+            if (_isReRecommending) _buildReRecommendOverlay(),
           ],
         ),
       ),
@@ -692,8 +956,20 @@ class _JobListScreenState extends State<JobListScreen> {
 
   Widget _buildJobListBody(List<Announcement> jobs) {
     if (_selectedTab == _JobTab.all && _isLoading && _allJobs.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.black),
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(color: Colors.black),
+            if (_pendingInitialJob != null) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'Loading job details...',
+                style: TextStyle(fontSize: 14, color: _kTextSecondary),
+              ),
+            ],
+          ],
+        ),
       );
     }
 
@@ -719,7 +995,7 @@ class _JobListScreenState extends State<JobListScreen> {
               ),
               const SizedBox(height: 16),
               OutlinedButton(
-                onPressed: _loadAllJobs,
+                onPressed: () => _loadAllJobs(showSnackBarOnError: true),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.black,
                   side: const BorderSide(color: Color(0xFFD1D5DB)),
@@ -749,8 +1025,8 @@ class _JobListScreenState extends State<JobListScreen> {
                   (_searchQuery.isNotEmpty || _hasActiveFilter)
                       ? 'No search results found.'
                       : (_selectedTab == _JobTab.scraped
-                          ? 'No saved job postings.'
-                          : 'No job postings available.'),
+                      ? 'No saved job postings.'
+                      : 'No job postings available.'),
                   style: const TextStyle(
                     color: _kTextMuted,
                     fontSize: 15,
@@ -787,31 +1063,17 @@ class _JobListScreenState extends State<JobListScreen> {
     final isUrgent = !isExpired && daysLeft <= 3;
 
     final Color dDayColor =
-        isExpired ? _kTextMuted : (isUrgent ? _kUrgentRed : _kTextSecondary);
+    isExpired ? _kTextMuted : (isUrgent ? _kUrgentRed : _kTextSecondary);
 
     final String deadlineText =
-        isExpired ? 'Closed' : '~${DateFormat('MM/dd').format(anc.endPeriod)}';
+    isExpired ? 'Closed' : '~${DateFormat('MM/dd').format(anc.endPeriod)}';
 
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => JobDetailPage(
-                ud: widget.ud,
-                anc: anc,
-                isRecommended: isRecommended,
-                initialIsBookmarked: isBookmarked,
-                onToggleBookmark: () => _toggleBookmark(anc.id),
-              ),
-            ),
-          );
-          if (mounted) setState(() {});
-        },
+        onTap: () => _openJobDetail(anc),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           decoration: BoxDecoration(
@@ -849,7 +1111,7 @@ class _JobListScreenState extends State<JobListScreen> {
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight:
-                                  isUrgent ? FontWeight.w700 : FontWeight.w600,
+                              isUrgent ? FontWeight.w700 : FontWeight.w600,
                               color: dDayColor,
                             ),
                           ),
@@ -864,7 +1126,7 @@ class _JobListScreenState extends State<JobListScreen> {
                     onTap: () => _toggleBookmark(anc.id),
                     child: Padding(
                       padding:
-                          const EdgeInsets.only(left: 12, top: 2, bottom: 2),
+                      const EdgeInsets.only(left: 12, top: 2, bottom: 2),
                       child: Icon(
                         isBookmarked ? Icons.bookmark : Icons.bookmark_border,
                         size: 21,

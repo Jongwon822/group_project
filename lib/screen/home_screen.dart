@@ -21,6 +21,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  bool _isNavigating = false;
+
   @override
   void initState() {
     super.initState();
@@ -54,6 +56,46 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (needsRefresh && mounted) {
       setState(() {});
+    }
+  }
+
+  Future<void> _openJobList({Announcement? initialJob}) async {
+    if (_isNavigating) return;
+    _isNavigating = true;
+
+    try {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => JobListScreen(
+            ud: widget.ud,
+            initialJob: initialJob,
+          ),
+        ),
+      );
+      if (mounted) setState(() {});
+    } finally {
+      _isNavigating = false;
+    }
+  }
+
+  Future<void> _openCertList({Certification? initialCert}) async {
+    if (_isNavigating) return;
+    _isNavigating = true;
+
+    try {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => CertListScreen(
+            ud: widget.ud,
+            initialCert: initialCert,
+          ),
+        ),
+      );
+      if (mounted) setState(() {});
+    } finally {
+      _isNavigating = false;
     }
   }
 
@@ -110,7 +152,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     labelStyle: const TextStyle(fontWeight: FontWeight.bold),
                     splashFactory: NoSplash.splashFactory,
                     //뒤에 네모 지우기
-                    overlayColor: const WidgetStatePropertyAll<Color?>(Colors.transparent),
+                    overlayColor: const WidgetStatePropertyAll<Color?>(
+                        Colors.transparent),
 
                     // 배경을 둥근 모양으로
                     indicator: BoxDecoration(
@@ -204,16 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               TextButton(
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          JobListScreen(ud: widget.ud),
-                    ),
-                  );
-                  if (mounted) setState(() {});
-                },
+                onPressed: () => _openJobList(),
                 style: TextButton.styleFrom(
                   minimumSize: Size.zero,
                   padding: EdgeInsets.zero,
@@ -238,14 +272,14 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: ancList.isEmpty
                   ? [
-                Container(
-                  width: MediaQuery.of(context).size.width - 32,
-                  height: 155,
-                  alignment: Alignment.center,
-                  child: const Text('No recommended jobs yet.',
-                      style: TextStyle(color: Colors.grey)),
-                ),
-              ]
+                      Container(
+                        width: MediaQuery.of(context).size.width - 32,
+                        height: 155,
+                        alignment: Alignment.center,
+                        child: const Text('No recommended jobs yet.',
+                            style: TextStyle(color: Colors.grey)),
+                      ),
+                    ]
                   : [for (final anc in ancList) _buildAncDetailBox(anc)],
             ),
           ),
@@ -256,55 +290,64 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // 추천공고가 들어갈 박스 위젯 만드는 함수
   Widget _buildAncDetailBox(Announcement anc) {
-    return Container(
-      // 전체 박스 모양 잡기
-      width: 270,
-      constraints: const BoxConstraints(minHeight: 147),
-      margin: const EdgeInsets.only(right: 14, bottom: 8),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(right: 14, bottom: 8),
+      child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200, width: 1.5),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Column(
-        // 박스 안에 세로로 내용 배치
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            anc.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-              color: Colors.black,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _openJobList(initialJob: anc),
+          child: Container(
+            // 전체 박스 모양 잡기
+            width: 270,
+            constraints: const BoxConstraints(minHeight: 147),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.grey.shade200, width: 1.5),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            child: Column(
+              // 박스 안에 세로로 내용 배치
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  anc.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                    color: Colors.black,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${DateFormat('MM/dd').format(anc.startPeriod)}~${DateFormat('MM/dd').format(anc.endPeriod)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 24,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  anc.target,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.grey,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            '${DateFormat('MM/dd').format(anc.startPeriod)}~${DateFormat('MM/dd').format(anc.endPeriod)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.w900,
-              fontSize: 24,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            anc.target,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.grey,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -328,15 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               TextButton(
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => CertListScreen(ud: widget.ud),
-                    ),
-                  );
-                  if (mounted) setState(() {});
-                },
+                onPressed: () => _openCertList(),
                 style: TextButton.styleFrom(
                   minimumSize: Size.zero,
                   padding: EdgeInsets.zero,
@@ -361,14 +396,14 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: certList.isEmpty
                   ? [
-                Container(
-                  width: MediaQuery.of(context).size.width - 32,
-                  height: 155,
-                  alignment: Alignment.center,
-                  child: const Text('No recommended certifications yet.',
-                      style: TextStyle(color: Colors.grey)),
-                ),
-              ]
+                      Container(
+                        width: MediaQuery.of(context).size.width - 32,
+                        height: 155,
+                        alignment: Alignment.center,
+                        child: const Text('No recommended certifications yet.',
+                            style: TextStyle(color: Colors.grey)),
+                      ),
+                    ]
                   : [for (final cert in certList) _buildCertDetailBox(cert)],
             ),
           ),
@@ -379,61 +414,69 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // 추천 자격증이 들어갈 박스 위젯 만드는 함수
   Widget _buildCertDetailBox(Certification cert) {
-
     final relatedJobsText = _formatCertRelatedJobs(cert);
     final subtext = _formatCertCardSubtext(cert);
 
-    return Container(
-      // 전체 박스 모양 잡기
-      width: 270,
-      constraints: const BoxConstraints(minHeight: 147),
-      margin: const EdgeInsets.only(right: 14, bottom: 8),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(right: 14, bottom: 8),
+      child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200, width: 1.5),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Column(
-        // 박스 안에 세로로 내용 배치
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            cert.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-              color: Colors.black,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _openCertList(initialCert: cert),
+          child: Container(
+            // 전체 박스 모양 잡기
+            width: 270,
+            constraints: const BoxConstraints(minHeight: 147),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.grey.shade200, width: 1.5),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            child: Column(
+              // 박스 안에 세로로 내용 배치
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  cert.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                    color: Colors.black,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  relatedJobsText,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    height: 1.3,
+                    color: Color(0xFF374151),
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  subtext,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.grey,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            relatedJobsText,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 13.5,
-              height: 1.3,
-              color: Color(0xFF374151),
-              letterSpacing: -0.2,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtext,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.grey,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

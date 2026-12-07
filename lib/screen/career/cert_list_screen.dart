@@ -33,8 +33,9 @@ enum _CertSort {
 
 class CertListScreen extends StatefulWidget {
   final UserData ud;
+  final Certification? initialCert;
 
-  const CertListScreen({super.key, required this.ud});
+  const CertListScreen({super.key, required this.ud, this.initialCert,});
 
   @override
   State<CertListScreen> createState() => _CertListScreenState();
@@ -48,6 +49,10 @@ class _CertListScreenState extends State<CertListScreen> {
   bool _isMutatingMyCert = false;
   String? _deletingCertId;
   String? _certErrorMessage;
+  bool _isFetchingCerts = false;
+  bool _isReRecommending = false;
+
+  Certification? _pendingInitialCert;
 
   _CertTab _selectedCertTab = _CertTab.all;
   _CertSort _certSort = _CertSort.recommended;
@@ -72,6 +77,13 @@ class _CertListScreenState extends State<CertListScreen> {
   // 나의 자격증 탭에서 펼쳐진 카드 ID 집합
   final Set<String> _expandedMyCertIds = {};
 
+  // 로딩 총괄 변수
+  bool get _isBusy =>
+      _isCertLoading ||
+          _isMutatingMyCert ||
+          _isSavingBookmark ||
+          _isReRecommending;
+
   Set<String> get _recommendedCertIds =>
       widget.ud.certList.map((e) => e.id).toSet();
 
@@ -90,7 +102,11 @@ class _CertListScreenState extends State<CertListScreen> {
   @override
   void initState() {
     super.initState();
-    _loadAllCertifications();
+    _pendingInitialCert = widget.initialCert;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _loadAllCertifications(showSnackBarOnError: _pendingInitialCert != null);
+    });
   }
 
   @override
@@ -100,12 +116,56 @@ class _CertListScreenState extends State<CertListScreen> {
     super.dispose();
   }
 
+  // AI 사용 코드
+  Future<void> _openCertDetail(Certification cert) async {
+    final isRecommended = _recommendedCertIds.contains(cert.id);
+    final isBookmarked = _bookmarkedCertIds.contains(cert.id);
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CertificationDetailPage(
+          ud: widget.ud,
+          // 달력에 바로 추가하기 위한 ud정보 필요
+          cert: cert,
+          isRecommended: isRecommended,
+          initialIsBookmarked: isBookmarked,
+          onToggleBookmark: () => _toggleBookmark(cert.id),
+          onCertUpdated: (updatedCert) {
+            if (!mounted) return;
+            setState(() {
+              final idx = _allCerts.indexWhere((c) => c.id == updatedCert.id);
+              if (idx != -1) {
+                _allCerts[idx] = updatedCert;
+              }
+            });
+          },
+          onRegisterToMyCerts: () {
+            Navigator.pop(context);
+            setState(() => _selectedCertTab = _CertTab.myCerts);
+            _openMyCertFormSheet(prefillFromMaster: cert);
+          },
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _loadAllCertifications(
       {bool showSnackBarOnError = false}) async {
-    setState(() {
-      _isCertLoading = true;
-      _certErrorMessage = null;
-    });
+    if (_isFetchingCerts || _isReRecommending) return;
+    _isFetchingCerts = true;
+
+    if (mounted) {
+      setState(() {
+        _isCertLoading = true;
+        _certErrorMessage = null;
+      });
+    }
+    touchBlock(context, true);
+
+    Certification? certToAutoOpen;
+    bool missingInitialCert = false;
 
     try {
       final certs = await CertificationRecommendationService
@@ -126,13 +186,29 @@ class _CertListScreenState extends State<CertListScreen> {
       });
       // DB에서 사라진 유령 스크랩 ID 정리
       _cleanupGhostBookmarks();
+
+      // 홈에서 선택한 추천 자격증이 있으면 최신 전체 목록에서 매칭해 상세 페이지로 자동 연결
+      if (_pendingInitialCert != null) {
+        final targetId = _pendingInitialCert!.id;
+        _pendingInitialCert = null;
+
+        for (final cert in certs) {
+          if (cert.id == targetId) {
+            certToAutoOpen = cert;
+            break;
+          }
+        }
+        if (certToAutoOpen == null) {
+          missingInitialCert = true;
+        }
+      }
     } on NetworkException catch (e) {
       if (!mounted) return;
       setState(() {
         _certErrorMessage = e.message;
         _isCertLoading = false;
       });
-      if (showSnackBarOnError) {
+      if (showSnackBarOnError || _pendingInitialCert != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
       }
@@ -144,17 +220,160 @@ class _CertListScreenState extends State<CertListScreen> {
         _certErrorMessage = msg;
         _isCertLoading = false;
       });
-      if (showSnackBarOnError) {
+      if (showSnackBarOnError || _pendingInitialCert != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text(msg)));
+      }
+    } finally {
+      clearTouchBlock(context);
+      _isFetchingCerts = false;
+      if (mounted && _isCertLoading) {
+        setState(() => _isCertLoading = false);
+      }
+    }
+
+    if (!mounted) return;
+    if (certToAutoOpen != null) {
+      await _openCertDetail(certToAutoOpen);
+    } else if (missingInitialCert) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This certification is no longer available.'),
+        ),
+      );
+    }
+  }
+
+  // AI 사용 코드
+  Future<void> _confirmAndReRecommendCertifications() async {
+    if (_isBusy) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text(
+            'Re-recommend Certs',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+          content: const Text(
+            'Update your AI-recommended certifications based on your current preferences and held certifications?',
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.5,
+              color: Colors.black87,
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(
+                  color: Colors.grey,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text(
+                'Update',
+                style: TextStyle(
+                  color: _kIndigo,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+    await _reRecommendCertifications();
+  }
+
+  Future<void> _reRecommendCertifications() async {
+    if (_isBusy) return;
+
+    setState(() {
+      _isReRecommending = true;
+      _certErrorMessage = null;
+    });
+    touchBlock(context, true);
+
+    try {
+      if (!await Network.isOnline()) {
+        throw Network.offline;
+      }
+
+      final latestCerts = await CertificationRecommendationService
+          .fetchAllCertificationsFromDb();
+      final count = await CertificationRecommendationService
+          .syncRecommendedCertifications(
+        widget.ud,
+        saveToDb: true,
+        cachedAllCerts: latestCerts,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _allCerts = latestCerts;
+        _pendingInitialCert = null;
+      });
+      _cleanupGhostBookmarks();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count > 0
+                ? 'Updated recommendations: $count ${count == 1 ? 'certification' : 'certifications'} matched.'
+                : 'No matching certifications found for your current preferences.',
+          ),
+        ),
+      );
+    } on NetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Failed to update certification recommendations. Please try again.'),
+        ),
+      );
+    } finally {
+      clearTouchBlock(context);
+      if (mounted) {
+        setState(() => _isReRecommending = false);
       }
     }
   }
 
   Future<void> _reloadMyCertifications() async {
+    if (_isBusy) return;
+
+    setState(() => _isMutatingMyCert = true);
+    touchBlock(context, true);
+
     try {
       final freshUser =
-          await CertificationRecommendationService.reloadUserCertifications(
+      await CertificationRecommendationService.reloadUserCertifications(
         widget.ud.id,
       );
       if (freshUser != null && mounted) {
@@ -172,6 +391,11 @@ class _CertListScreenState extends State<CertListScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Failed to refresh your certifications.')),
       );
+    } finally {
+      if (mounted) {
+        clearTouchBlock(context);
+        setState(() => _isMutatingMyCert = false);
+      }
     }
   }
 
@@ -216,7 +440,12 @@ class _CertListScreenState extends State<CertListScreen> {
       return;
     }
 
-    _isSavingBookmark = true;
+    if (mounted) {
+      setState(() => _isSavingBookmark = true);
+    } else {
+      _isSavingBookmark = true;
+    }
+
     try {
       do {
         _hasPendingBookmarkSave = false;
@@ -247,8 +476,12 @@ class _CertListScreenState extends State<CertListScreen> {
         }
       } while (_hasPendingBookmarkSave);
     } finally {
-      _isSavingBookmark = false;
       _shouldNotifySaveError = false;
+      if (mounted) {
+        setState(() => _isSavingBookmark = false);
+      } else {
+        _isSavingBookmark = false;
+      }
     }
   }
 
@@ -492,9 +725,9 @@ class _CertListScreenState extends State<CertListScreen> {
   }
 
   Future<void> _saveMyCertification(
-    UserCertification myCert, {
-    required bool isEdit,
-  }) async {
+      UserCertification myCert, {
+        required bool isEdit,
+      }) async {
     if (_isMutatingMyCert) return;
     setState(() => _isMutatingMyCert = true);
     touchBlock(context, true);
@@ -725,10 +958,53 @@ class _CertListScreenState extends State<CertListScreen> {
     );
   }
 
+  Widget _buildReRecommendOverlay() {
+    return Positioned.fill(
+      child: ColoredBox(
+        color: const Color(0x55000000),
+        child: Center(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(color: _kIndigo),
+                SizedBox(height: 16),
+                Text(
+                  'Updating certification recommendations...',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: _kTextPrimary,
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Please wait a moment.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: _kTextSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_isMutatingMyCert,
+      canPop: !_isBusy,
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
@@ -745,8 +1021,29 @@ class _CertListScreenState extends State<CertListScreen> {
           scrolledUnderElevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.black),
-            onPressed: () => Navigator.pop(context),
+            onPressed: _isBusy ? null : () => Navigator.pop(context),
           ),
+          actions: [
+            IconButton(
+              tooltip: 'Re-recommend Certifications',
+              onPressed: _isBusy ? null : _confirmAndReRecommendCertifications,
+              icon: _isReRecommending
+                  ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  color: _kIndigo,
+                  strokeWidth: 2,
+                ),
+              )
+                  : const Icon(
+                Icons.auto_awesome_rounded,
+                color: _kIndigo,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(1),
             child: Divider(
@@ -756,17 +1053,22 @@ class _CertListScreenState extends State<CertListScreen> {
             ),
           ),
         ),
-        body: Column(
+        body: Stack(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-              child: _buildSegmentedTabBar(),
+            Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: _buildSegmentedTabBar(),
+                ),
+                Expanded(
+                  child: _selectedCertTab == _CertTab.myCerts
+                      ? _buildMyCertsTab()
+                      : _buildCertCatalogTab(),
+                ),
+              ],
             ),
-            Expanded(
-              child: _selectedCertTab == _CertTab.myCerts
-                  ? _buildMyCertsTab()
-                  : _buildCertCatalogTab(),
-            ),
+            if (_isReRecommending) _buildReRecommendOverlay(),
           ],
         ),
       ),
@@ -828,7 +1130,7 @@ class _CertListScreenState extends State<CertListScreen> {
                         Icons.tune,
                         size: 20,
                         color:
-                            _hasActiveCertFilter ? _kIndigo : _kTextSecondary,
+                        _hasActiveCertFilter ? _kIndigo : _kTextSecondary,
                       ),
                       if (_hasActiveCertFilter) ...{
                         Positioned(
@@ -872,18 +1174,18 @@ class _CertListScreenState extends State<CertListScreen> {
                 itemBuilder: (context) => _CertSort.values
                     .map(
                       (s) => PopupMenuItem<_CertSort>(
-                        value: s,
-                        child: Text(
-                          s.label,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: _certSort == s
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                        ),
+                    value: s,
+                    child: Text(
+                      s.label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: _certSort == s
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
-                    )
+                    ),
+                  ),
+                )
                     .toList(),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -917,8 +1219,20 @@ class _CertListScreenState extends State<CertListScreen> {
     if (_selectedCertTab == _CertTab.all &&
         _isCertLoading &&
         _allCerts.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.black),
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(color: Colors.black),
+            if (_pendingInitialCert != null) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'Loading certification details...',
+                style: TextStyle(fontSize: 14, color: _kTextSecondary),
+              ),
+            ],
+          ],
+        ),
       );
     }
 
@@ -944,7 +1258,8 @@ class _CertListScreenState extends State<CertListScreen> {
               ),
               const SizedBox(height: 16),
               OutlinedButton(
-                onPressed: _loadAllCertifications,
+                onPressed: () =>
+                    _loadAllCertifications(showSnackBarOnError: true),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.black,
                   side: const BorderSide(color: Color(0xFFD1D5DB)),
@@ -974,8 +1289,8 @@ class _CertListScreenState extends State<CertListScreen> {
                   (_certSearchQuery.isNotEmpty || _hasActiveCertFilter)
                       ? 'No search results found.'
                       : (_selectedCertTab == _CertTab.scraped
-                          ? 'No saved certifications.'
-                          : 'No certifications available.'),
+                      ? 'No saved certifications.'
+                      : 'No certifications available.'),
                   style: const TextStyle(
                     color: _kTextMuted,
                     fontSize: 15,
@@ -1006,7 +1321,7 @@ class _CertListScreenState extends State<CertListScreen> {
     final isBookmarked = _bookmarkedCertIds.contains(cert.id);
     final upcomingDate = _nextUpcomingDate(cert);
     final String secondaryBadge =
-        upcomingDate != null ? _formatDDay(upcomingDate) : cert.certType;
+    upcomingDate != null ? _formatDDay(upcomingDate) : cert.certType;
     final String scheduleHeadline = _formatCertScheduleHeadline(cert);
     final String agencyAndCategory = cert.agency.isNotEmpty
         ? '${cert.agency} · ${cert.category}'
@@ -1017,37 +1332,7 @@ class _CertListScreenState extends State<CertListScreen> {
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => CertificationDetailPage(
-                ud: widget.ud,
-                // 달력에 바로 추가하기 위한 ud정보 필요
-                cert: cert,
-                isRecommended: isRecommended,
-                initialIsBookmarked: isBookmarked,
-                onToggleBookmark: () => _toggleBookmark(cert.id),
-                onCertUpdated: (updatedCert) {
-                  if (!mounted) return;
-                  setState(() {
-                    final idx =
-                        _allCerts.indexWhere((c) => c.id == updatedCert.id);
-                    if (idx != -1) {
-                      _allCerts[idx] = updatedCert;
-                    }
-                  });
-                },
-                onRegisterToMyCerts: () {
-                  Navigator.pop(context);
-                  setState(() => _selectedCertTab = _CertTab.myCerts);
-                  _openMyCertFormSheet(prefillFromMaster: cert);
-                },
-              ),
-            ),
-          );
-          if (mounted) setState(() {});
-        },
+        onTap: () => _openCertDetail(cert),
         child: Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -1110,7 +1395,7 @@ class _CertListScreenState extends State<CertListScreen> {
                     onTap: () => _toggleBookmark(cert.id),
                     child: Padding(
                       padding:
-                          const EdgeInsets.only(left: 12, top: 2, bottom: 2),
+                      const EdgeInsets.only(left: 12, top: 2, bottom: 2),
                       child: Icon(
                         isBookmarked ? Icons.bookmark : Icons.bookmark_border,
                         size: 21,
@@ -1178,13 +1463,6 @@ class _CertListScreenState extends State<CertListScreen> {
     );
   }
 
-  /*
-  Widget _buildScrapedTab() {
-    // 미구현
-    return const Text('미구현');
-  }
-  */
-
   // ---------------- 나의 자격증 탭 ----------------
 
   Widget _buildMyCertsTab() {
@@ -1198,8 +1476,7 @@ class _CertListScreenState extends State<CertListScreen> {
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
-              onPressed:
-                  _isMutatingMyCert ? null : () => _openMyCertFormSheet(),
+              onPressed: _isBusy ? null : () => _openMyCertFormSheet(),
               style: ElevatedButton.styleFrom(
                 backgroundColor: _kSoftLavender,
                 disabledBackgroundColor: _kSoftLavender,
@@ -1211,66 +1488,66 @@ class _CertListScreenState extends State<CertListScreen> {
               ),
               child: (_isMutatingMyCert && _deletingCertId == null)
                   ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        color: _kIndigo,
-                        strokeWidth: 2,
-                      ),
-                    )
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  color: _kIndigo,
+                  strokeWidth: 2,
+                ),
+              )
                   : const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.add_rounded, color: _kIndigo, size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'Add My Certification',
-                          style: TextStyle(
-                            color: _kIndigo,
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add_rounded, color: _kIndigo, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'Add My Certification',
+                    style: TextStyle(
+                      color: _kIndigo,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
                     ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
         Expanded(
           child: myCerts.isEmpty
               ? RefreshIndicator(
-                  color: Colors.black,
-                  onRefresh: _reloadMyCertifications,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      SizedBox(
-                        height: MediaQuery.of(context).size.height * 0.42,
-                        child: const Center(
-                          child: Text(
-                            'No certifications added yet.',
-                            style: TextStyle(
-                              color: _kTextMuted,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ),
+            color: Colors.black,
+            onRefresh: _reloadMyCertifications,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.42,
+                  child: const Center(
+                    child: Text(
+                      'No certifications added yet.',
+                      style: TextStyle(
+                        color: _kTextMuted,
+                        fontSize: 15,
                       ),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  color: Colors.black,
-                  onRefresh: _reloadMyCertifications,
-                  child: ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                    itemCount: myCerts.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) =>
-                        _buildMyCertAccordionCard(myCerts[index]),
+                    ),
                   ),
                 ),
+              ],
+            ),
+          )
+              : RefreshIndicator(
+            color: Colors.black,
+            onRefresh: _reloadMyCertifications,
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              itemCount: myCerts.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              itemBuilder: (context, index) =>
+                  _buildMyCertAccordionCard(myCerts[index]),
+            ),
+          ),
         ),
       ],
     );
@@ -1290,7 +1567,7 @@ class _CertListScreenState extends State<CertListScreen> {
         myCert.gradeOrScore,
     ];
     final summaryText =
-        summaryParts.isNotEmpty ? summaryParts.join(' · ') : myCert.category;
+    summaryParts.isNotEmpty ? summaryParts.join(' · ') : myCert.category;
 
     final String expiryText;
     if (myCert.expiryDate == null) {
@@ -1463,10 +1740,10 @@ class _CertListScreenState extends State<CertListScreen> {
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           TextButton(
-                            onPressed: _isMutatingMyCert
+                            onPressed: _isBusy
                                 ? null
                                 : () =>
-                                    _openMyCertFormSheet(editingCert: myCert),
+                                _openMyCertFormSheet(editingCert: myCert),
                             style: TextButton.styleFrom(
                               foregroundColor: _kTextSecondary,
                               minimumSize: Size.zero,
@@ -1491,7 +1768,7 @@ class _CertListScreenState extends State<CertListScreen> {
                             margin: const EdgeInsets.symmetric(horizontal: 4),
                           ),
                           TextButton(
-                            onPressed: _isMutatingMyCert
+                            onPressed: _isBusy
                                 ? null
                                 : () => _confirmDeleteMyCert(myCert),
                             style: TextButton.styleFrom(
@@ -1505,20 +1782,20 @@ class _CertListScreenState extends State<CertListScreen> {
                             ),
                             child: _deletingCertId == myCert.id
                                 ? const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      color: _kUrgentRed,
-                                      strokeWidth: 2,
-                                    ),
-                                  )
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                color: _kUrgentRed,
+                                strokeWidth: 2,
+                              ),
+                            )
                                 : const Text(
-                                    'Delete',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                              'Delete',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -1534,22 +1811,22 @@ class _CertListScreenState extends State<CertListScreen> {
   }
 
   Widget _buildKeyValueRow(
-    String label,
-    String value, {
-    bool showTopBorder = false,
-    bool multiline = false,
-    Color? valueColor,
-  }) {
+      String label,
+      String value, {
+        bool showTopBorder = false,
+        bool multiline = false,
+        Color? valueColor,
+      }) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: showTopBorder
           ? const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFFF0F0F0))),
-            )
+        border: Border(top: BorderSide(color: Color(0xFFF0F0F0))),
+      )
           : null,
       child: Row(
         crossAxisAlignment:
-            multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
           Text(
             label,
@@ -1562,7 +1839,7 @@ class _CertListScreenState extends State<CertListScreen> {
               textAlign: TextAlign.right,
               maxLines: multiline ? null : 2,
               overflow:
-                  multiline ? TextOverflow.visible : TextOverflow.ellipsis,
+              multiline ? TextOverflow.visible : TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
