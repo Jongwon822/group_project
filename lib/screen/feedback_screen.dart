@@ -104,7 +104,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         content: Text(
-          'This will delete $label and any linked interview records.',
+            'This will delete $label and any linked interview sessions.'
         ),
         actions: [
           TextButton(

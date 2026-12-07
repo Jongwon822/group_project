@@ -430,7 +430,7 @@ class _JobListScreenState extends State<JobListScreen> {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text(
-                      'Failed to save bookmark. Please check your network connection.'),
+                      "Couldn't save. Please check your internet connection."),
                 ),
               );
             }
@@ -491,7 +491,7 @@ class _JobListScreenState extends State<JobListScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  'Scraped',
+                  'Saved',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -1538,7 +1538,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
             if (widget.onToggleBookmark != null)
               IconButton(
                 tooltip:
-                _isBookmarked ? 'Remove bookmark' : 'Save job posting',
+                _isBookmarked ? 'Remove from Saved' : 'Save Job Posting',
                 onPressed: _isBusy ? null : _handleBookmarkTap,
                 icon: Icon(
                   _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
@@ -1871,7 +1871,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
                     size: 20,
                   ),
                   label: Text(
-                    _isBookmarked ? 'Saved in Scraped' : 'Save Job Posting',
+                    _isBookmarked ? 'Saved' : 'Save Job Posting',
                     style: const TextStyle(
                       color: _kIndigo,
                       fontSize: 15,

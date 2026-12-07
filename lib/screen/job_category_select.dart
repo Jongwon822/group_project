@@ -357,7 +357,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: const Text(
-            'Select Job Categories',
+              'Select Target Roles',
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
           ),
         ),
@@ -365,7 +365,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: const Text(
-            "Select job categories you're interested in to get personalized job openings and career recommendations. (Multiple selections allowed)",
+            "Select roles you're interested in to get personalized job postings and career recommendations. (Multiple selections allowed)",
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: Colors.grey, fontSize: 14),
@@ -378,7 +378,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
               Row(
                 children: [
                   const Text(
-                    'Non-Tech Fields',
+                    'Business & Humanities',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(
@@ -404,7 +404,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
                 child: ChipEditor(
                   items: _humanitiesJobs,
                   options: humanitiesJobPresets,
-                  dialogTitle: 'Add Non-Tech Roles',
+                  dialogTitle: 'Add Role',
                   onAdd: (v) => _addJob(_humanitiesJobs, v),
                   onRemove: (v) => setState(() => _humanitiesJobs.remove(v)),
                 ),
@@ -413,7 +413,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
               Row(
                 children: [
                   const Text(
-                    'STEM Fields',
+                    'Science & Engineering',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(
@@ -437,7 +437,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
                 child: ChipEditor(
                   items: _scienceJobs,
                   options: scienceJobPresets,
-                  dialogTitle: 'Add STEM Roles',
+                  dialogTitle: 'Add Role',
                   onAdd: (v) => _addJob(_scienceJobs, v),
                   onRemove: (v) => setState(() => _scienceJobs.remove(v)),
                 ),
@@ -464,7 +464,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: const Text(
-            "Enter companies you're interested in to get personalized job openings and career recommendations. (Multiple selections allowed)",
+            "Enter companies you're interested in to get personalized job postings and career recommendations. (Multiple selections allowed)",
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: Colors.grey, fontSize: 14),
@@ -477,7 +477,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
               Row(
                 children: [
                   const Text(
-                    'Favorite Company',
+                    'Target Companies',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(
@@ -500,7 +500,7 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: ChipEditor(
                   items: _companies,
-                  dialogTitle: 'Add Favorite Company',
+                  dialogTitle: 'Add Company',
                   onAdd: (v) => setState(() => _companies.add(v)),
                   onRemove: (v) => setState(() => _companies.remove(v)),
                 ),

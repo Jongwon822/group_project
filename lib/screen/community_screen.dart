@@ -785,7 +785,7 @@ class _PostDetailScreenState extends State<_PostDetailScreen> {
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: onRetry,
-                  child: const Text('Try again'),
+                  child: const Text('Retry'),
                 ),
               ],
             ],

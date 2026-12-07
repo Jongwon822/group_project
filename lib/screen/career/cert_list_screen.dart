@@ -238,7 +238,7 @@ class _CertListScreenState extends State<CertListScreen> {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text(
-                      'Failed to save bookmark. Please check your network connection.'),
+                      "Couldn't save. Please check your internet connection."),
                 ),
               );
             }
@@ -514,7 +514,7 @@ class _CertListScreenState extends State<CertListScreen> {
           content: Text(
             isEdit
                 ? 'Certification updated.'
-                : 'Certification registered to My Certs.',
+                : 'Certification added to My Certs.',
           ),
         ),
       );
@@ -683,7 +683,7 @@ class _CertListScreenState extends State<CertListScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  'Scraped',
+                  'Saved',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -973,7 +973,9 @@ class _CertListScreenState extends State<CertListScreen> {
                 child: Text(
                   (_certSearchQuery.isNotEmpty || _hasActiveCertFilter)
                       ? 'No search results found.'
-                      : 'No certifications available.',
+                      : (_selectedCertTab == _CertTab.scraped
+                          ? 'No saved certifications.'
+                          : 'No certifications available.'),
                   style: const TextStyle(
                     color: _kTextMuted,
                     fontSize: 15,
@@ -1222,7 +1224,7 @@ class _CertListScreenState extends State<CertListScreen> {
                         Icon(Icons.add_rounded, color: _kIndigo, size: 20),
                         SizedBox(width: 8),
                         Text(
-                          'Register My Certification',
+                          'Add My Certification',
                           style: TextStyle(
                             color: _kIndigo,
                             fontSize: 15,
@@ -1246,7 +1248,7 @@ class _CertListScreenState extends State<CertListScreen> {
                         height: MediaQuery.of(context).size.height * 0.42,
                         child: const Center(
                           child: Text(
-                            'No registered certifications yet.',
+                            'No certifications added yet.',
                             style: TextStyle(
                               color: _kTextMuted,
                               fontSize: 15,
@@ -2428,7 +2430,7 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
                 _scheduleSyncError == null)
               IconButton(
                 tooltip:
-                    _isBookmarked ? 'Remove bookmark' : 'Save certification',
+                    _isBookmarked ? 'Remove from Saved' : 'Save Certification',
                 onPressed: _isBusy ? null : _handleBookmarkTap,
                 icon: Icon(
                   _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
@@ -2674,7 +2676,7 @@ class _CertificationDetailPageState extends State<CertificationDetailPage> {
                             ),
                             label: Text(
                               _isBookmarked
-                                  ? 'Saved in Scraped'
+                                  ? 'Saved'
                                   : 'Save Certification',
                               style: TextStyle(
                                 color: _isBookmarked ? _kIndigo : _kTextPrimary,
@@ -3004,7 +3006,7 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                       child: Text(
                         _isEditing
                             ? 'Edit My Certification'
-                            : 'Register My Certification',
+                            : 'Add My Certification',
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -3202,7 +3204,7 @@ class _MyCertFormSheetState extends State<_MyCertFormSheet> {
                       ),
                     ),
                     child: Text(
-                      _isEditing ? 'Save Changes' : 'Register',
+                      _isEditing ? 'Save Changes' : 'Add',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,

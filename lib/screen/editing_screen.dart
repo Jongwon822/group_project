@@ -210,7 +210,7 @@ class _EditingScreenState extends State<EditingScreen> {
                               alignment: Alignment.centerRight,
                               child: _itemList.isEmpty
                                   ? const Text(
-                                      'Add your preferred roles in Settings.',
+                                      'Add your target roles in Settings.',
                                       textAlign: TextAlign.right,
                                       style: TextStyle(color: Colors.grey),
                                     )
@@ -771,7 +771,8 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                       valueListenable: _isSavingResume,
                       builder: (context, isSaving, _) {
                         return ElevatedButton(
-                          onPressed: isSaving ? null : () => _saveResume(context),
+                          onPressed:
+                              isSaving ? null : () => _saveResume(context),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF4F46E5),
                             foregroundColor: Colors.white,
@@ -786,22 +787,22 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
                           ),
                           child: isSaving
                               ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF4F46E5),
-                              semanticsLabel: 'Saving cover letter',
-                            ),
-                          )
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFF4F46E5),
+                                    semanticsLabel: 'Saving cover letter',
+                                  ),
+                                )
                               : const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.bookmark, size: 18),
-                              SizedBox(width: 8),
-                              Flexible(child: Text('Save Cover Letter')),
-                            ],
-                          ),
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.bookmark, size: 18),
+                                    SizedBox(width: 8),
+                                    Flexible(child: Text('Save Cover Letter')),
+                                  ],
+                                ),
                         );
                       },
                     ),
@@ -968,7 +969,8 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
         final confirmed = await _confirmResumeAction(
           resultContext,
           title: 'Replace the saved cover letter?',
-          message: 'A cover letter with this title already exists. Its interview history will be deleted.',
+          message:
+              'A cover letter with this title already exists. Its interview history will be deleted.',
         );
 
         if (!mounted ||
@@ -1052,13 +1054,11 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
               if (selectedIds.isEmpty || isDeleting) return;
 
               final ids = selectedIds.toList();
-              final confirmed = await _confirmResumeAction(
-                listContext,
-                title: 'Delete selected cover letters?',
-                message: ids.length == 1
-                    ? 'This will delete 1 cover letter and any linked interview records.'
-                    : 'This will delete ${ids.length} cover letters and any linked interview records.',
-              );
+              final confirmed = await _confirmResumeAction(listContext,
+                  title: 'Delete selected cover letters?',
+                  message: ids.length == 1
+                      ? 'This will delete 1 cover letter and any linked interview sessions.'
+                      : 'This will delete ${ids.length} cover letters and any linked interview sessions.');
               if (!listContext.mounted || confirmed != true || isDeleting) {
                 return;
               }

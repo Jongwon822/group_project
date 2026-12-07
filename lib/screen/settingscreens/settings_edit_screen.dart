@@ -204,10 +204,10 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
                 'Settings saved, but failed to save updated recommendations. Please check your network connection.';
               } else if (jobCount != null && certCount != null) {
                 snackMessage =
-                '$jobCount new job matches & $certCount certification recommendations available';
+                '$jobCount new job recommendations & $certCount certification recommendations available';
               } else if (jobCount != null) {
                 snackMessage =
-                '$jobCount new job matches available, but failed to update certification recommendations.';
+                '$jobCount new job recommendations available, but failed to update certification recommendations.';
               } else {
                 snackMessage =
                 '$certCount certification recommendations available, but failed to update job recommendations.';

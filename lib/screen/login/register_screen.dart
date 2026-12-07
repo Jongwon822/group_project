@@ -318,7 +318,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ),
                             )
                           : const Text(
-                              'Continue',
+                              'Sign Up',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
@@ -426,7 +426,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Registration failed. Please try again.';
+        errorMessage = 'Sign-up failed. Please try again.';
       });
     } finally {
       if (mounted) {

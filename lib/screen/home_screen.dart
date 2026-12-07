@@ -149,8 +149,8 @@ class _HomeScreenState extends State<HomeScreen> {
               // 첨삭지원 페이지 이동 박스
               _buildContentTile(
                   Icons.description_outlined,
-                  'Resume & Cover Letter Review',
-                  'Get instant AI feedback to tailor your resume and cover letter for your target role.',
+                  'Cover Letter Review',
+                  'Get instant AI feedback to tailor your cover letter for your target role.',
                   'Start Review', () {
                 Navigator.push(
                   context,
@@ -166,9 +166,9 @@ class _HomeScreenState extends State<HomeScreen> {
               // 면접지원 페이지 이동 박스.
               _buildContentTile(
                 Icons.help_outline,
-                'Interview Prep & Feedback',
-                'Practice with tailored follow-up questions based on your profile and get scored feedback.',
-                'Start Interview',
+                'Interview Practice',
+                'Practice with interview questions tailored to your cover letter and get AI feedback on each answer.',
+                'Start Practice',
                 () {
                   Navigator.push(
                     context,
@@ -242,7 +242,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: MediaQuery.of(context).size.width - 32,
                   height: 155,
                   alignment: Alignment.center,
-                  child: const Text('No jobs found',
+                  child: const Text('No recommended jobs yet.',
                       style: TextStyle(color: Colors.grey)),
                 ),
               ]
@@ -365,7 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: MediaQuery.of(context).size.width - 32,
                   height: 155,
                   alignment: Alignment.center,
-                  child: const Text('No certification found',
+                  child: const Text('No recommended certifications yet.',
                       style: TextStyle(color: Colors.grey)),
                 ),
               ]
