@@ -6,12 +6,12 @@ import 'dart:async';
 import 'dart:io';
 import 'package:group_project/data/network.dart';
 
-
 // AI 도움 사용 코드
 // network 관리 퉁합으로 바꿈
 
 class OpenRouterService {
-  static const String _baseUrl = 'https://openrouter.ai/api/v1/chat/completions';
+  static const String _baseUrl =
+      'https://openrouter.ai/api/v1/chat/completions';
 
   static String get _apiKey => dotenv.env['OPENROUTER_API_KEY'] ?? '';
 
@@ -33,6 +33,9 @@ class OpenRouterService {
   }
 
   /// 대화 내역(messages)을 포함해 연속 대화를 주고받습니다.
+  static const int _maxAttempts = 2;
+  static const Duration _retryDelay = Duration(seconds: 1);
+
   static Future<String> sendChat({
     required List<Map<String, String>> messages,
     String? systemPrompt,
@@ -42,60 +45,88 @@ class OpenRouterService {
       throw Network.offline;
     }
 
-    try {
-      final fullMessages = <Map<String, String>> [];
+    final fullMessages = <Map<String, String>>[
+      if (systemPrompt != null && systemPrompt.trim().isNotEmpty)
+        {'role': 'system', 'content': systemPrompt},
+      ...messages,
+    ];
 
-    if (systemPrompt != null && systemPrompt.trim().isNotEmpty) {
-    fullMessages.add({
-    'role': 'system',
-    'content': systemPrompt,
-    });
-    }
-
-    fullMessages.addAll(messages);
-
-    final response = await http
-        .post(
-    Uri.parse(_baseUrl),
-    headers: {
-    'Authorization': 'Bearer $_apiKey',
-    'Content-Type': 'application/json',
-    'HTTP-Referer': 'https://localhost',
-    'X-Title': 'Group Project App',
-    },
-    body: jsonEncode({
-    'model': model,
-    'messages': fullMessages,
-    }),
-    )
-        .timeout(const Duration(seconds: 30));
-
-    final String responseBody = utf8.decode(response.bodyBytes);
-
-    if (response.statusCode == 200) {
-    final Map<String, dynamic> data = jsonDecode(responseBody);
-    final choices = data['choices'] as List?;
-
-    if (choices != null && choices.isNotEmpty) {
-    final content = choices[0]['message']?['content'] as String?;
-    if (content != null) {
-    return content.trim();
-    }
-    }
-    throw Exception('응답 데이터에 텍스트 내용이 없습니다.');
-    } else {
-    log('OpenRouter API 오류 (${response.statusCode}):$responseBody');
-    throw Exception('AI 응답 실패 (상태 코드: ${response.statusCode})');
-    }
-    } on TimeoutException {
-    throw Network.noResponse;
-    } on SocketException {
-    throw Network.offline;
-    } on http.ClientException {
-    throw Network.offline;
-    } catch (e) {
-    log('OpenRouter 통신 실패: $e');
-    rethrow;
+    for (var attempt = 1;; attempt++) {
+      try {
+        return await _sendOnce(fullMessages, model);
+      } catch (e) {
+        final canRetry = e == Network.noResponse || e is _RetryableResponse;
+        if (!canRetry || attempt >= _maxAttempts) {
+          if (e is _RetryableResponse) {
+            throw e == _RetryableResponse.timeoutLike
+                ? Network.noResponse
+                : Exception('AI 응답 실패 (상태 코드: ${e.statusCode})');
+          }
+          rethrow;
+        }
+        log('OpenRouter 재시도 ($attempt/$_maxAttempts): $e');
+        await Future.delayed(_retryDelay);
+      }
     }
   }
+
+  static Future<String> _sendOnce(
+    List<Map<String, String>> fullMessages,
+    String model,
+  ) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse(_baseUrl),
+            headers: {
+              'Authorization': 'Bearer $_apiKey',
+              'Content-Type': 'application/json',
+              'HTTP-Referer': 'https://localhost',
+              'X-Title': 'Group Project App',
+            },
+            body: jsonEncode({
+              'model': model,
+              'messages': fullMessages,
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      final String responseBody = utf8.decode(response.bodyBytes);
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> data = jsonDecode(responseBody);
+        final choices = data['choices'] as List?;
+        if (choices != null && choices.isNotEmpty) {
+          final content = choices[0]['message']?['content'] as String?;
+          if (content != null && content.trim().isNotEmpty) {
+            return content.trim();
+          }
+        }
+        throw _RetryableResponse.timeoutLike;
+      }
+
+      log('OpenRouter API 오류 (${response.statusCode}):$responseBody');
+      if (response.statusCode == 429 || response.statusCode >= 500) {
+        throw _RetryableResponse(response.statusCode);
+      }
+      throw Exception('AI 응답 실패 (상태 코드: ${response.statusCode})');
+    } on TimeoutException {
+      throw Network.noResponse;
+    } on SocketException {
+      throw Network.offline;
+    } on http.ClientException {
+      throw Network.offline;
+    }
+  }
+}
+
+class _RetryableResponse implements Exception {
+  final int statusCode;
+
+  const _RetryableResponse(this.statusCode);
+
+  static const _RetryableResponse timeoutLike = _RetryableResponse(0);
+
+  @override
+  String toString() => 'Retryable response ($statusCode)';
 }
