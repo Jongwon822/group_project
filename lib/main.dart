@@ -199,11 +199,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     // 현재 기기가 최신 세션을 점유 중이었다면 Firestore의 activeSessionId도 비워줌
     UserManager.resetNetworkStatus();
     final loggingOutUser = ud;
-    if (!showExpiredMessage &&          // 만료로 쫓겨난 경우에는 저장하지 않음
-        loggingOutUser != null &&
-        loggingOutUser.activeSessionId == UserManager.currentSessionId) {
-      loggingOutUser.activeSessionId = null;
-      UserManager.save(loggingOutUser);
+    final sessionId = UserManager.currentSessionId;
+    if (!showExpiredMessage && loggingOutUser != null && sessionId != null) {
+      UserManager.releaseSession(loggingOutUser.id, sessionId);
     }
     setState(() {
       // 새 Navigator로 교체해 열려 있던 화면과 팝업 정리

@@ -537,6 +537,22 @@ class UserManager {
       return false;
     }
   }
+  static Future<void> releaseSession(String userId, String sessionId) async {
+    final ref = _usersRef.doc(userId);
+    try {
+      await Network.run(
+            () => FirebaseFirestore.instance.runTransaction((tx) async {
+          final snap = await tx.get(ref);
+          final data = snap.data() as Map<String, dynamic>?;
+          if (data != null && data['activeSessionId'] == sessionId) {
+            tx.update(ref, {'activeSessionId': null});
+          }
+        }),
+      );
+    } catch (e) {
+      log('세션 해제 실패: $e');
+    }
+  }
 
   // 로그인용: 내 문서 1건만 서버에서 읽기 (없으면 null, 네트워크 문제면 NetworkException)
   static Future<UserData?> fetchUser(String id) async {
@@ -609,9 +625,10 @@ class UserManager {
       return false;
     }
 
+    final data = userToSave.toJson()..remove('activeSessionId');
+
     try {
-      await Network.run(
-          () => _usersRef.doc(userToSave.id).set(userToSave.toJson()));
+      await Network.run(() => _usersRef.doc(userToSave.id).update(data));
       return true;
     } catch (e) {
       log('Firebase save 실패 또는 타임아웃, $e');
