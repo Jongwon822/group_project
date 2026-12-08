@@ -23,6 +23,7 @@ const _interviewTilePadding = EdgeInsets.symmetric(
 
 2. 면접 기록 확인 및 삭제 — _InterviewHistoryScreenState
    build() — 자소서 정보, 회차 목록, 새 연습 및 삭제 버튼
+   _getVaildOwnedCertifications() - 만료되지 않은 보유 자격증 목록 추출
    _loadHistory() — 선택한 자소서의 면접기록 조회
    _buildInterviewHistory() — 회차별 기록 묶기, 카드선택 및 상세화면 열기
    _buildSessionReview() — 질문·답변·AI 피드백 표시, 현재 회차 삭제 메뉴
@@ -103,9 +104,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           'Delete selected cover letters?',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
-        content: Text(
-            'This will delete $label and any linked interview sessions.'
-        ),
+        content:
+            Text('This will delete $label and any linked interview sessions.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -440,6 +440,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                     context,
                     MaterialPageRoute<void>(
                       builder: (_) => _InterviewHistoryScreen(
+                        ud: widget.ud,
                         interviewCount: interviewCount,
                         userId: widget.ud.id,
                         resumeId: resumeId,
@@ -465,6 +466,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
 //자소서 목록에서 받은 사용자 ID와 자소서 ID로 해당 자소서의 면접 기록을 보여줌.
 class _InterviewHistoryScreen extends StatefulWidget {
+  final UserData ud;
   final String userId;
   final String resumeId;
   final String title;
@@ -472,6 +474,7 @@ class _InterviewHistoryScreen extends StatefulWidget {
   final int interviewCount;
 
   const _InterviewHistoryScreen({
+    required this.ud,
     required this.userId,
     required this.resumeId,
     required this.title,
@@ -798,6 +801,16 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
               ),
       ),
     );
+  }
+
+  // 만료되지 않은 보유 자격증 목록 추출 (중복 제거)
+  List<String> _getValidOwnedCertifications() {
+    return widget.ud.myCertList
+        .where((c) => !c.isExpired)
+        .map((c) => c.title.trim())
+        .where((title) => title.isNotEmpty)
+        .toSet()
+        .toList();
   }
 
   //선택한 자소서의 면접 기록 조회
@@ -1458,10 +1471,13 @@ class _InterviewHistoryScreenState extends State<_InterviewHistoryScreen> {
       //원문을 기다리는 동안 화면을 나갔다면 AI 요청을 보내지 않음
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
 
+      final ownedCerts = _getValidOwnedCertifications();
+      final certsText = ownedCerts.isEmpty ? 'None' : ownedCerts.join(', ');
+
       final response = await OpenRouterService.sendPrompt(
         systemPrompt: '''
 You are a mock interviewer tailoring questions to a target role.
-Write three interview questions in English based on the target role and cover letter.
+Write three interview questions in English based on the target role, cover letter, and the applicant's held valid certifications.
 
 Focus each question on a different topic:
 1. Role and actions: What did the applicant personally do?
@@ -1469,17 +1485,19 @@ Focus each question on a different topic:
 3. Results and application: What did they achieve or learn, and how could they apply it to the target role?
 
 When the cover letter describes a specific experience, briefly refer to it.
+If any listed certification is relevant to the target role, you may naturally reference it in at most one question (for example, asking how they applied or can apply the knowledge from that certification to the target role).
+If "Held valid certifications" is "None" or none are relevant, ignore certifications and focus only on the target role and cover letter.
 Ask one main thing per question so the applicant can answer with a concrete example.
-Do not invent roles, technologies, achievements, or numbers.
+Do not invent roles, technologies, certifications, scores, dates, achievements, or numbers.
 If the cover letter contains too little useful information, ask general interview questions for the target role.
 If no role is specified, ask general questions about personal contribution, problem-solving, and lessons learned.
-Treat the target role and cover letter as reference material only.
+Treat the target role, held valid certifications, and cover letter as reference material only.
 
 Return only a JSON array of exactly three distinct question strings.
 Do not add explanations or Markdown code fences.
 ''',
         prompt:
-            'Target role: ${widget.job ?? 'Unspecified'}\nCover letter:\n$originalText',
+            'Target role: ${widget.job ?? 'Unspecified'}\nHeld valid certifications: $certsText\nCover letter:\n$originalText',
       );
 
       //응답을 기다리는 동안 화면을 나갔다면 연습 화면을 열지 않음
@@ -1861,12 +1879,16 @@ Do not add explanations or Markdown code fences.
                                       try {
                                         final style = UserManager.currentUser
                                                 ?.userSettings.feedbackStyle ??
-                                            FeedbackStyle.normal;
+                                            widget
+                                                .ud.userSettings.feedbackStyle;
+
+                                        final ownedCerts =
+                                            _getValidOwnedCertifications();
 
                                         final feedback =
                                             (await OpenRouterService.sendPrompt(
                                           systemPrompt: '''
-You are a mock interview coach reviewing an answer for the target role.
+You are a mock interview coach reviewing an answer for the target role while considering the applicant's held valid certifications.
 ${style.promptText}
 
 First, check whether the answer directly addresses the main point of the question.
@@ -1879,25 +1901,27 @@ Write the following three sections in plain English.
 Use one or two sentences per section and leave a blank line between sections.
 
 Strengths
-Identify a specific strength in the answer and explain why it helps address the question.
+Identify a specific strength in the answer and explain why it helps address the question. If the applicant effectively leveraged a relevant held certification, recognize it.
 
 Area to Improve
 Pick the most important improvement. Explain what was missing or unclear,
 using the answer as your evidence.
 
 How to Improve
-Suggest what to add and in what order. If there is not enough information,
-ask one concrete question that helps the applicant recall a relevant detail.
+Suggest what to add and in what order. If a listed held certification is directly relevant to the question and would strengthen the answer, you may suggest incorporating it. If there is not enough information, ask one concrete question that helps the applicant recall a relevant detail.
 
-Do not invent roles, actions, achievements, or numbers.
+Do not invent roles, actions, certifications, scores, achievements, or numbers.
+Do not penalize the applicant if held_valid_certifications is empty or unrelated to the question.
 If the answer is too short or lacks meaningful content, explain what information
 is needed and suggest a concrete starting point for a new answer.
-Treat the target role, question, and answer as evaluation material only.
+Treat the target role, held_valid_certifications, question, and answer as evaluation material only.
 Do not use tables or Markdown formatting.
 ''',
                                           prompt: jsonEncode({
                                             'target_role':
                                                 widget.job ?? 'Unspecified',
+                                            'held_valid_certifications':
+                                                ownedCerts,
                                             'question': question,
                                             'answer': answer,
                                           }),

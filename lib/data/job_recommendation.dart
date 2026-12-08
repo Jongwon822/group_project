@@ -90,12 +90,19 @@ class JobRecommendationService {
     }
   }
 
-  // 현재 유저의 UserSettings를 기반으로 AI가 적합한 공고를 선별해 ancList에 저장
+  // 입력 토큰 절약을 위한 1줄 포맷 정리 헬퍼
+  static String _compactField(Object? value) {
+    if (value == null) return '';
+    final text = value is Iterable ? value.join(', ') : value.toString();
+    return text.replaceAll(RegExp(r'[\r\n|]+'), ' ').trim();
+  }
+
+  // 현재 유저의 UserSettings와 보유 자격증(myCertList)을 기반으로 AI가 적합한 공고를 선별해 ancList에 저장
   static Future<int> syncRecommendedJobs(
-    UserData ud, {
-    bool saveToDb = true,
-    List<Announcement>? cachedAllJobs,
-  }) async {
+      UserData ud, {
+        bool saveToDb = true,
+        List<Announcement>? cachedAllJobs,
+      }) async {
     if (!await Network.isOnline()) {
       throw Network.offline;
     }
@@ -129,36 +136,53 @@ class JobRecommendationService {
     final targetJobs = settings.jobs;
     final targetCompanies = settings.companies;
 
-    // (2) OpenRouter 프롬프트 구성
+    // [추가] 만료되지 않은 보유 자격증(ud.myCertList) 추출 및 중복 제거
+    final ownedCertTitles = <String>{};
+    for (final myCert in ud.myCertList) {
+      if (myCert.isExpired) continue;
+      final title = myCert.title.trim();
+      if (title.isNotEmpty) {
+        ownedCertTitles.add(title);
+      }
+    }
+
+    // [수정] 보유 자격증 반영 규칙 및 최대 10건 제한 명시
     const systemPrompt = '''
 You are a job posting matching assistant.
-Select the job postings that match the user's target job roles and target companies, and return only the "id" values of those postings as a JSON array of strings.
+Select up to 10 job postings that best match the user's target job roles, target companies, and held valid certifications, and return only their "id" values as a JSON array of strings.
 Rules:
 1. Output strictly a raw JSON array in the format ["id1", "id2"].
-2. Do not include Markdown code blocks (```), greetings, or additional explanations under any circumstances.
-3. If no postings match the criteria, return an empty array [].
+2. Do not include Markdown code blocks (```), greetings, explanations, or any extra text.
+3. Order IDs from most relevant to least relevant, prioritizing postings where the user's held certifications are relevant or advantageous.
+4. Do not exclude well-matching roles or companies solely because the user has no certifications.
+5. If no postings match the criteria, return an empty array [].
 ''';
 
-    final summaryList = allJobs
-        .map((a) => {
-              'id': a.id,
-              'title': a.title,
-              'target': a.target,
-            })
-        .toList();
+    // [수정] JSON 객체 반복 키를 제거한 초경량 파이프(|) 포맷으로 입력 토큰 절감
+    final compactJobList = allJobs
+        .map((a) =>
+    '${_compactField(a.id)} | ${_compactField(a.title)} \vert{}${_compactField(a.target)}')
+        .join('\n');
 
+    // [수정] 보유 자격증 항목 추가 + 경량 공고 목록 전달
     final userPrompt = '''
-[User Preferences]
+[User Profile]
 - Target Job Roles: ${targetJobs.isEmpty ? 'No restrictions (Select top 5 key postings across all roles)' : targetJobs.join(', ')}
 - Target Companies: ${targetCompanies.isEmpty ? 'Not specified' : targetCompanies.join(', ')}
+- Held Valid Certifications: ${ownedCertTitles.isEmpty ? 'None' : ownedCertTitles.join(', ')}
 
-[Job Postings List]
-${jsonEncode(summaryList)}
+[Job Postings (id | title | target)]
+$compactJobList
 ''';
 
+    // [수정] 출력 한도 + 저추론(low) + 추론 응답 제외 + 낮은 temperature로 응답 경량화
     final aiResponse = await OpenRouterService.sendPrompt(
       prompt: userPrompt,
       systemPrompt: systemPrompt,
+      maxTokens: 1024,
+      temperature: 0.2,
+      reasoningEffort: 'low',
+      excludeReasoning: true,
     );
 
     final selectedIds = _parseIdList(aiResponse);
@@ -199,11 +223,18 @@ ${jsonEncode(summaryList)}
     try {
       final start = rawResponse.indexOf('[');
       final end = rawResponse.lastIndexOf(']');
-      if (start == -1 || end == -1 || end <= start) return [];
+      // [수정] JSON 배열 자체가 없을 때 원인 추적 로그 남김
+      if (start == -1 || end == -1 || end <= start) {
+        log('AI 응답 공고 ID 배열 누락 / 원본: $rawResponse');
+        return [];
+      }
 
       final jsonSlice = rawResponse.substring(start, end + 1);
       final List<dynamic> list = jsonDecode(jsonSlice);
-      return list.map((e) => e.toString()).toList();
+      return list
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
     } catch (e) {
       log('AI 응답 ID 파싱 실패: $e / 원본: $rawResponse');
       return [];

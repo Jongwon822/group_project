@@ -197,6 +197,14 @@ class CertificationRecommendationService {
   // --- [추가] OpenRouter AI 기반 추천 자격증 선별 및 ud.certList 동기화 ---
   // 현재 유저의 UserSettings(희망 직무/기업)와 보유 자격증(myCertList)을 기반으로
   // AI가 적합한 자격증을 선별해 ud.certList에 저장
+
+  // 입력 토큰 절약을 위한 1줄 포맷 정리 헬퍼
+  static String _compactField(Object? value) {
+    if (value == null) return '';
+    final text = value is Iterable ? value.join(', ') : value.toString();
+    return text.replaceAll(RegExp(r'[\r\n|]+'), ' ').trim();
+  }
+
   static Future<int> syncRecommendedCertifications(
       UserData ud, {
         bool saveToDb = true,
@@ -267,25 +275,19 @@ class CertificationRecommendationService {
     // 3. OpenRouter 프롬프트 구성 (토큰 절약을 위해 핵심 필드만 전달)
     const systemPrompt = '''
 You are a certification recommendation assistant for job seekers.
-Select the certifications that best match the user's target job roles and target companies, and return only the "id" values of those certifications as a JSON array of strings.
+Select up to 10 certifications that best match the user's target job roles and target companies, and return only their "id" values as a JSON array of strings.
 Rules:
 1. Output strictly a raw JSON array in the format ["id1", "id2"].
-2. Do not include Markdown code blocks (```), greetings, or additional explanations under any circumstances.
+2. Do not include Markdown code blocks (```), greetings, explanations, or any extra text.
 3. Order the IDs from most relevant to least relevant.
 4. Do not recommend certifications the user already holds unless explicitly needed.
 5. If no certifications match the criteria, return an empty array [].
 ''';
 
-    final summaryList = candidates
-        .map((c) => {
-      'id': c.id,
-      'title': c.title,
-      'category': c.category,
-      'relatedJobs': c.relatedJobs,
-      'certType': c.certType,
-      'grade': c.grade,
-    })
-        .toList();
+    final compactCertList = candidates
+        .map((c) =>
+    '${_compactField(c.id)} | ${_compactField(c.title)} | ${_compactField(c.category)} | ${_compactField(c.relatedJobs)} | ${_compactField(c.certType)} | ${_compactField(c.grade)}')
+        .join('\n');
 
     final userPrompt = '''
 [User Preferences]
@@ -293,14 +295,19 @@ Rules:
 - Target Companies: ${targetCompanies.isEmpty ? 'Not specified' : targetCompanies.join(', ')}
 - Already Held Valid Certifications: ${ownedTitlesForPrompt.isEmpty ? 'None' : ownedTitlesForPrompt.join(', ')}
 
-[Certifications List]
-${jsonEncode(summaryList)}
+[Certifications (id | title | category | relatedJobs | type | grade)]
+$compactCertList
 ''';
 
     // 4. OpenRouter 호출 및 ID 배열 파싱
+    // 출력 한도 + 저추론 + 추론 응답 제외 + 낮은 temperature 적용
     final aiResponse = await OpenRouterService.sendPrompt(
       prompt: userPrompt,
       systemPrompt: systemPrompt,
+      maxTokens: 1024,
+      temperature: 0.2,
+      reasoningEffort: 'low',
+      excludeReasoning: true,
     );
 
     final selectedIds = _parseIdList(aiResponse);
@@ -347,15 +354,22 @@ ${jsonEncode(summaryList)}
   }
 
   // [추가] LLM 응답 앞뒤에 마크다운이나 설명이 붙어도 안전하게 JSON 문자열 배열만 추출
+  // JSON 배열 누락 시 원인 확인용 로그 추가
   static List<String> _parseIdList(String rawResponse) {
     try {
       final start = rawResponse.indexOf('[');
       final end = rawResponse.lastIndexOf(']');
-      if (start == -1 || end == -1 || end <= start) return [];
+      if (start == -1 || end == -1 || end <= start) {
+        log('AI 응답 자격증 ID 배열 누락 / 원본: $rawResponse');
+        return [];
+      }
 
       final jsonSlice = rawResponse.substring(start, end + 1);
       final List<dynamic> list = jsonDecode(jsonSlice);
-      return list.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+      return list
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
     } catch (e) {
       log('AI 응답 자격증 ID 파싱 실패: $e / 원본: $rawResponse');
       return [];

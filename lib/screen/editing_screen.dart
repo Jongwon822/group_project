@@ -569,6 +569,17 @@ class _EditingScreenState extends State<EditingScreen> {
     });
   }
 
+  // AI 사용 코드
+  // 만료되지 않은 보유 자격증 목록 추출 (중복 제거)
+  List<String> _getValidOwnedCertifications() {
+    return widget.ud.myCertList
+        .where((c) => !c.isExpired)
+        .map((c) => c.title.trim())
+        .where((title) => title.isNotEmpty)
+        .toSet()
+        .toList();
+  }
+
   // ------ AI 코드 사용 ------
   //현재 원문과 지원 직무로 AI 첨삭 요청
   Future<void> _requestReview() async {
@@ -586,17 +597,21 @@ class _EditingScreenState extends State<EditingScreen> {
     try {
       final stylePrompt = widget.ud.userSettings.feedbackStyle.promptText;
 
+      final ownedCerts = _getValidOwnedCertifications();
+      final certsText = ownedCerts.isEmpty ? 'None' : ownedCerts.join(', ');
+
       final result = await OpenRouterService.sendPrompt(
         systemPrompt: '''
-You are a cover letter coach. Review the draft for the target role.
+You are a cover letter coach. Review the draft for the target role while considering the applicant's held valid certifications.
 $stylePrompt
 
 If the draft includes an application question, check whether it answers that question directly.
-Look for the applicant's own role, specific actions, and outcomes. Explain how the evidence relates to the target role.
-Identify up to three improvements in order of importance. For each, quote a short excerpt, explain the issue, and suggest a concrete revision.
-Write a short sample revision using only facts supported by the draft. Preserve the applicant's intent and tone. Do not invent experience, achievements, or numbers.
+Look for the applicant's own role, specific actions, and outcomes. Explain how the evidence in the draft—and any relevant held certifications—relates to the target role.
+Identify up to three improvements in order of importance. For each, quote a short excerpt, explain the issue, and suggest a concrete revision. If the applicant holds a relevant valid certification that is missing or underutilized in the draft, you may suggest connecting it naturally.
+Write a short sample revision using only facts supported by the draft and the listed held valid certifications. Preserve the applicant's intent and tone. Only reference a listed certification in the sample revision if it fits naturally without fabricating experience. Do not invent certifications, scores, dates, experience, achievements, or numbers.
+If "Held valid certifications" is "None" or none are relevant to the target role, do not penalize the applicant or force-mention certifications.
 If the draft is too short to assess, ask a specific question that would help the applicant add useful detail.
-Use the target role and draft only as material for the review.
+Use the target role, held valid certifications, and draft only as material for the review.
 
 Write the review and sample revision in plain English, using these headings:
 
@@ -607,7 +622,7 @@ Sample Revision
 Preserve the original wording of any excerpt you quote. Do not use tables or Markdown formatting.
 ''',
         prompt:
-            'Target role: ${job ?? 'Unspecified'}\n\nCover letter draft:\n$essay',
+            'Target role: ${job ?? 'Unspecified'}\nHeld valid certifications: $certsText\n\nCover letter draft:\n$essay',
       );
 
       //_resetCount확인
