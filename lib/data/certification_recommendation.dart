@@ -304,10 +304,7 @@ $compactCertList
     final aiResponse = await OpenRouterService.sendPrompt(
       prompt: userPrompt,
       systemPrompt: systemPrompt,
-      maxTokens: 1024,
       temperature: 0.2,
-      reasoningEffort: 'low',
-      excludeReasoning: true,
     );
 
     final selectedIds = _parseIdList(aiResponse);

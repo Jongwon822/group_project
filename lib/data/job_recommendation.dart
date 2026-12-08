@@ -8,7 +8,6 @@ import 'dart:async';
 
 // ------- AI 사용 코드 ------
 class JobRecommendationService {
-
   // Firestore 전체 공고 개별 저장 문서
   static final CollectionReference<Map<String, dynamic>> _jobsCollectionRef =
       FirebaseFirestore.instance.collection('announcements');
@@ -33,6 +32,64 @@ class JobRecommendationService {
     final today = DateTime(now.year, now.month, now.day);
     final endDay = DateTime(endPeriod.year, endPeriod.month, endPeriod.day);
     return endDay.isBefore(today);
+  }
+
+  // [추가] 입력 토큰 절약을 위한 1줄 포맷 정리 헬퍼
+  static String _compactField(Object? value) {
+    if (value == null) return '';
+    final text = value is Iterable ? value.join(', ') : value.toString();
+    return text.replaceAll(RegExp(r'[\r\n|]+'), ' ').trim();
+  }
+
+  // [추가] AI 전달 전 희망 직무·기업·보유 자격증 키워드 기준으로 최대 40건 1차 선별
+  static List<Announcement> _preFilterJobs(
+    List<Announcement> allJobs,
+    List<String> targetJobs,
+    List<String> targetCompanies,
+    Set<String> ownedCertTitles, {
+    int limit = 40,
+  }) {
+    if (allJobs.length <= limit) return allJobs;
+
+    final primaryKeywords = [
+      ...targetJobs,
+      ...targetCompanies,
+    ].map((e) => e.trim().toLowerCase()).where((e) => e.isNotEmpty).toList();
+
+    final certKeywords = ownedCertTitles
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    if (primaryKeywords.isEmpty && certKeywords.isEmpty) {
+      return allJobs.take(limit).toList();
+    }
+
+    int scoreOf(Announcement job) {
+      final text = '${_compactField(job.title)}${_compactField(job.target)}'
+          .toLowerCase();
+      var score = 0;
+      for (final kw in primaryKeywords) {
+        if (text.contains(kw)) score += 2;
+      }
+      for (final kw in certKeywords) {
+        if (text.contains(kw)) score += 1;
+      }
+      return score;
+    }
+
+    // 동점일 때 원래 순서를 유지하기 위해 원본 인덱스 보관
+    final scored = <({Announcement job, int score, int index})>[
+      for (var i = 0; i < allJobs.length; i++)
+        (job: allJobs[i], score: scoreOf(allJobs[i]), index: i),
+    ];
+
+    scored.sort((a, b) {
+      final byScore = b.score.compareTo(a.score);
+      return byScore != 0 ? byScore : a.index.compareTo(b.index);
+    });
+
+    return scored.take(limit).map((e) => e.job).toList();
   }
 
   // Firestore에 저장된 전체 공고 리스트 조회
@@ -72,7 +129,7 @@ class JobRecommendationService {
     if (id.trim().isEmpty) return null;
     try {
       final doc = await Network.run(
-            () => _jobsCollectionRef
+        () => _jobsCollectionRef
             .doc(_toDocId(id))
             .get(const GetOptions(source: Source.server)),
       );
@@ -90,24 +147,22 @@ class JobRecommendationService {
     }
   }
 
-  // 입력 토큰 절약을 위한 1줄 포맷 정리 헬퍼
-  static String _compactField(Object? value) {
-    if (value == null) return '';
-    final text = value is Iterable ? value.join(', ') : value.toString();
-    return text.replaceAll(RegExp(r'[\r\n|]+'), ' ').trim();
-  }
-
   // 현재 유저의 UserSettings와 보유 자격증(myCertList)을 기반으로 AI가 적합한 공고를 선별해 ancList에 저장
   static Future<int> syncRecommendedJobs(
-      UserData ud, {
-        bool saveToDb = true,
-        List<Announcement>? cachedAllJobs,
-      }) async {
+    UserData ud, {
+    bool saveToDb = true,
+    List<Announcement>? cachedAllJobs,
+  }) async {
     if (!await Network.isOnline()) {
       throw Network.offline;
     }
-    // DB에서 전체공고 가져오기
+
+    final sw = Stopwatch()..start();
+
+    // DB에서 전체 공고 가져오기
     final fetchedAllJobs = cachedAllJobs ?? await fetchAllJobsFromDb();
+    log('[JobRec] DB 조회 완료: ${fetchedAllJobs.length}건 (${sw.elapsedMilliseconds}ms)');
+
     final now = DateTime.now();
     final allJobs = fetchedAllJobs
         .where((job) => !_isExpired(job.endPeriod, referenceDate: now))
@@ -136,7 +191,7 @@ class JobRecommendationService {
     final targetJobs = settings.jobs;
     final targetCompanies = settings.companies;
 
-    // [추가] 만료되지 않은 보유 자격증(ud.myCertList) 추출 및 중복 제거
+    // [추가] 만료되지 않은 보유 자격증(ud.myCertList) 추출
     final ownedCertTitles = <String>{};
     for (final myCert in ud.myCertList) {
       if (myCert.isExpired) continue;
@@ -146,7 +201,17 @@ class JobRecommendationService {
       }
     }
 
-    // [수정] 보유 자격증 반영 규칙 및 최대 10건 제한 명시
+    // [추가] 최대 40건으로 1차 선별
+    final filteredJobs = _preFilterJobs(
+      allJobs,
+      targetJobs,
+      targetCompanies,
+      ownedCertTitles,
+      limit: 40,
+    );
+    log('[JobRec] 활성 공고 ${allJobs.length}건 -> AI 전달 후보 ${filteredJobs.length}건');
+
+    // OpenRouter 프롬프트 구성
     const systemPrompt = '''
 You are a job posting matching assistant.
 Select up to 10 job postings that best match the user's target job roles, target companies, and held valid certifications, and return only their "id" values as a JSON array of strings.
@@ -158,13 +223,11 @@ Rules:
 5. If no postings match the criteria, return an empty array [].
 ''';
 
-    // [수정] JSON 객체 반복 키를 제거한 초경량 파이프(|) 포맷으로 입력 토큰 절감
-    final compactJobList = allJobs
+    final compactJobList = filteredJobs
         .map((a) =>
-    '${_compactField(a.id)} | ${_compactField(a.title)} \vert{}${_compactField(a.target)}')
+            '${_compactField(a.id)} | ${_compactField(a.title)} | ${_compactField(a.target)}')
         .join('\n');
 
-    // [수정] 보유 자격증 항목 추가 + 경량 공고 목록 전달
     final userPrompt = '''
 [User Profile]
 - Target Job Roles: ${targetJobs.isEmpty ? 'No restrictions (Select top 5 key postings across all roles)' : targetJobs.join(', ')}
@@ -175,20 +238,20 @@ Rules:
 $compactJobList
 ''';
 
-    // [수정] 출력 한도 + 저추론(low) + 추론 응답 제외 + 낮은 temperature로 응답 경량화
+    log('[JobRec] 프롬프트 길이: ${userPrompt.length}자');
+    sw.reset();
+
     final aiResponse = await OpenRouterService.sendPrompt(
       prompt: userPrompt,
       systemPrompt: systemPrompt,
-      maxTokens: 1024,
       temperature: 0.2,
-      reasoningEffort: 'low',
-      excludeReasoning: true,
     );
+    log('[JobRec] AI 응답 완료: ${aiResponse.length}자 (${sw.elapsedMilliseconds}ms)');
 
     final selectedIds = _parseIdList(aiResponse);
 
     // 선택된 ID로 새 추천 목록 구성 (중복 제거)
-    final jobMap = {for (final job in allJobs) job.id: job};
+    final jobMap = {for (final job in filteredJobs) job.id: job};
     final addedIds = <String>{};
     final newRecommended = <Announcement>[];
 
@@ -215,6 +278,7 @@ $compactJobList
       _lastPrunedSessionId = ud.activeSessionId;
     }
 
+    log('[JobRec] 추천 공고 동기화 완료: ${newRecommended.length}건');
     return newRecommended.length;
   }
 
@@ -223,7 +287,6 @@ $compactJobList
     try {
       final start = rawResponse.indexOf('[');
       final end = rawResponse.lastIndexOf(']');
-      // [수정] JSON 배열 자체가 없을 때 원인 추적 로그 남김
       if (start == -1 || end == -1 || end <= start) {
         log('AI 응답 공고 ID 배열 누락 / 원본: $rawResponse');
         return [];
@@ -305,6 +368,4 @@ $compactJobList
     }
     return removedCount;
   }
-
-
 }

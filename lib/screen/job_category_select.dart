@@ -94,20 +94,36 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
             }
           }(),
               () async {
-            try {
-              certCount = await CertificationRecommendationService
-                  .syncRecommendedCertifications(
-                widget.ud,
-                saveToDb: false,
-              );
-            } on NetworkException catch (e) {
-              log('최초 설정 추천 자격증 갱신 네트워크 오류: $e');
-              certCount = null;
-              recommendError ??= e.message;
-            } catch (e) {
-              log('최초 설정 추천 자격증 갱신 오류: $e');
-              certCount = null;
-            }
+                try {
+                  certCount = await CertificationRecommendationService
+                      .syncRecommendedCertifications(
+                    widget.ud,
+                    saveToDb: false,
+                  );
+                } on NetworkException catch (e) {
+                  log('최초 설정 추천 자격증 갱신 네트워크 오류: $e');
+                  certCount = null;
+                  recommendError ??= e.message;
+                } catch (e) {
+                  log('최초 설정 추천 자격증 갱신 오류: $e');
+                  certCount = null;
+                }
+
+                await Future.delayed(const Duration(milliseconds: 500));
+
+                try {
+                  jobCount = await JobRecommendationService.syncRecommendedJobs(
+                    widget.ud,
+                    saveToDb: false,
+                  );
+                } on NetworkException catch (e) {
+                  log('최초 설정 추천 공고 갱신 네트워크 오류: $e');
+                  jobCount = null;
+                  recommendError ??= e.message;
+                } catch (e) {
+                  log('최초 설정 추천 공고 갱신 오류: $e');
+                  jobCount = null;
+                }
           }(),
         ]);
         // --- [수정 끝] ---
