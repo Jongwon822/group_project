@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // 화면 별 잠금 관리
 final Map<BuildContext, OverlayEntry> _blockEntries = {};
