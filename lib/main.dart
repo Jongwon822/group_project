@@ -8,7 +8,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'dart:async';
-import 'package:group_project/data/job_recommendation.dart';
 import 'package:group_project/data/network.dart';
 // 로그아웃 후 로그인 화면에서 안내 메시지를 보여주기 위한 전역 키
 final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
@@ -20,9 +19,6 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-
-  // 더미 데이터 추가용
-  unawaited(_seedMockJobs());  // await CertificationRecommendationService.seedInitialCertificationsToDb();
 
   // .env 파일 로드
   try {
@@ -70,13 +66,7 @@ void main() async {
     autoLoginSkipped: autoLoginSkipped,
   ));
 }
-Future<void> _seedMockJobs() async {
-  try {
-    await JobRecommendationService.seedMockJobsToDb(overwriteExisting: false);
-  } catch (e) {
-    debugPrint('Mock job seeding skipped: $e');
-  }
-}
+
 class MyApp extends StatefulWidget {
   final bool initAutoLog;
   final String? savedId;
