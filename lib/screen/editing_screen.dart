@@ -928,8 +928,9 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
     _isSavingResume = true;
 
     //Firestore에 자소서 저장 — 성공 시 초안 정리와 화면 닫기, 실패 시 오류 안내
+    //Firestore에 자소서 저장 — 성공 시 초안 정리와 화면 닫기, 실패 시 오류 안내
     try {
-      final isOverwrite = await ResumeDatabase.saveResumeToFirestore(
+      var result = await ResumeDatabase.saveResumeToFirestore(
         userId: widget.ud.id,
         title: resumeName,
         job: job,
@@ -937,6 +938,30 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
         editedText: content,
       );
       if (!mounted) return;
+
+      if (result == ResumeSaveResult.needsReplacementConfirmation) {
+        if (!resultContext.mounted || resultRoute?.isCurrent != true) return;
+
+        final shouldReplace = await _confirmResumeAction(
+          resultContext,
+          title: 'Replace Existing Cover Letter?',
+          message:
+          'A cover letter named "$resumeName" already exists. Replacing it will overwrite the saved version and delete any linked interview records.',
+        );
+        if (!mounted || shouldReplace != true) return;
+
+        result = await ResumeDatabase.saveResumeToFirestore(
+          userId: widget.ud.id,
+          title: resumeName,
+          job: job,
+          originalText: originalText,
+          editedText: content,
+          allowOverwrite: true,
+        );
+        if (!mounted) return;
+      }
+
+      if (result == ResumeSaveResult.needsReplacementConfirmation) return;
 
       // 저장한 결과가 여전히 현재 결과일 때만 화면에서 정리한다.
       if (_textController2.text == report &&
@@ -961,7 +986,7 @@ Preserve the original wording of any excerpt you quote. Do not use tables or Mar
       }
 
       _showSnackBar(
-        isOverwrite
+        result == ResumeSaveResult.replaced
             ? '"$resumeName" was updated.'
             : '"$resumeName" was saved.',
       );
