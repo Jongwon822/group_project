@@ -24,15 +24,18 @@ void touchBlock(BuildContext context, bool isLoading) {
 
 void clearTouchBlock([BuildContext? context]) {
   if (context == null) {
-    for (final entry in _blockEntries.values) {
-      if (entry.mounted) entry.remove();
-    }
+    final entries = _blockEntries.values.toList();
     _blockEntries.clear();
+    for (final entry in entries) {
+      entry.remove();
+      entry.dispose();
+    }
     return;
   }
 
   final entry = _blockEntries.remove(context);
-  if (entry != null && entry.mounted) {
+  if (entry != null) {
     entry.remove();
+    entry.dispose();
   }
 }
