@@ -99,6 +99,58 @@ class _CertListScreenState extends State<CertListScreen> {
     return map.values.toList();
   }
 
+  // 로딩 중 뒤로가기 다이어그램 허용을 위한 변수 및 헬퍼
+  // AI 사용 추가
+  int _reRecommendRequestId = 0;
+  bool _isCancelDialogOpen = false;
+  BuildContext? _cancelDialogContext;
+
+  bool _isReRecommendCancelled(int requestId) =>
+      !mounted || requestId != _reRecommendRequestId;
+
+  void _dismissCancelDialogIfOpen() {
+    final dialogCtx = _cancelDialogContext;
+    _cancelDialogContext = null;
+    if (dialogCtx != null && dialogCtx.mounted) {
+      Navigator.of(dialogCtx).pop(false);
+    }
+  }
+
+  Future<void> _handleBackPressed() async {
+    if (!_isReRecommending) {
+      if (!_isBusy) Navigator.pop(context);
+      return;
+    }
+    if (_isCancelDialogOpen) return;
+    _isCancelDialogOpen = true;
+
+    try {
+      final confirmed = await showCancelAiLoadingDialog(
+        context,
+        onDialogContextChanged: (ctx) => _cancelDialogContext = ctx,
+      );
+      if (!mounted) return;
+
+      if (confirmed && _isReRecommending) {
+        _reRecommendRequestId++;
+        clearTouchBlock(context);
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.pop(context);
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('AI recommendation loading was cancelled.'),
+            ),
+          );
+      } else if (_isReRecommending) {
+        touchBlock(context, true);
+      }
+    } finally {
+      _isCancelDialogOpen = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -111,6 +163,7 @@ class _CertListScreenState extends State<CertListScreen> {
 
   @override
   void dispose() {
+    _reRecommendRequestId++;
     clearTouchBlock(context);
     _certSearchController.dispose();
     super.dispose();
@@ -306,8 +359,12 @@ class _CertListScreenState extends State<CertListScreen> {
     await _reRecommendCertifications();
   }
 
+  // 취소 후 백그라운드 응답 차단 적용
   Future<void> _reRecommendCertifications() async {
     if (_isBusy) return;
+
+    final requestId = ++_reRecommendRequestId;
+    final prevCertList = List<Certification>.from(widget.ud.certList);
 
     setState(() {
       _isReRecommending = true;
@@ -319,17 +376,31 @@ class _CertListScreenState extends State<CertListScreen> {
       if (!await Network.isOnline()) {
         throw Network.offline;
       }
+      if (_isReRecommendCancelled(requestId)) return;
 
       final latestCerts = await CertificationRecommendationService
           .fetchAllCertificationsFromDb();
+      if (_isReRecommendCancelled(requestId)) return;
+
       final count = await CertificationRecommendationService
           .syncRecommendedCertifications(
         widget.ud,
-        saveToDb: true,
+        saveToDb: false,
         cachedAllCerts: latestCerts,
       );
+      if (_isReRecommendCancelled(requestId)) {
+        widget.ud.certList = prevCertList;
+        return;
+      }
 
-      if (!mounted) return;
+      final saved = await UserManager.save(widget.ud);
+      if (!saved) {
+        widget.ud.certList = prevCertList;
+        throw Network.noResponse;
+      }
+      if (_isReRecommendCancelled(requestId)) return;
+
+      _dismissCancelDialogIfOpen();
       setState(() {
         _allCerts = latestCerts;
         _pendingInitialCert = null;
@@ -346,11 +417,15 @@ class _CertListScreenState extends State<CertListScreen> {
         ),
       );
     } on NetworkException catch (e) {
-      if (!mounted) return;
+      widget.ud.certList = prevCertList;
+      if (_isReRecommendCancelled(requestId)) return;
+      _dismissCancelDialogIfOpen();
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
-      if (!mounted) return;
+      widget.ud.certList = prevCertList;
+      if (_isReRecommendCancelled(requestId)) return;
+      _dismissCancelDialogIfOpen();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -358,9 +433,12 @@ class _CertListScreenState extends State<CertListScreen> {
         ),
       );
     } finally {
-      clearTouchBlock(context);
-      if (mounted) {
-        setState(() => _isReRecommending = false);
+      if (!_isReRecommendCancelled(requestId)) {
+        _dismissCancelDialogIfOpen();
+        clearTouchBlock(context);
+        if (mounted) {
+          setState(() => _isReRecommending = false);
+        }
       }
     }
   }
@@ -1005,6 +1083,11 @@ class _CertListScreenState extends State<CertListScreen> {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: !_isBusy,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _isReRecommending) {
+          _handleBackPressed();
+        }
+      },
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
@@ -1021,7 +1104,9 @@ class _CertListScreenState extends State<CertListScreen> {
           scrolledUnderElevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.black),
-            onPressed: _isBusy ? null : () => Navigator.pop(context),
+            onPressed: _isReRecommending
+                ? _handleBackPressed
+                : (_isBusy ? null : () => Navigator.pop(context)),
           ),
           actions: [
             IconButton(

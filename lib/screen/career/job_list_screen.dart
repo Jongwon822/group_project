@@ -94,6 +94,58 @@ class _JobListScreenState extends State<JobListScreen> {
     return map.values.toList();
   }
 
+  // 로딩 중 뒤로가기 다이어그램 허용을 위한 변수 및 헬퍼
+  // AI 사용 추가
+  int _reRecommendRequestId = 0;
+  bool _isCancelDialogOpen = false;
+  BuildContext? _cancelDialogContext;
+
+  bool _isReRecommendCancelled(int requestId) =>
+      !mounted || requestId != _reRecommendRequestId;
+
+  void _dismissCancelDialogIfOpen() {
+    final dialogCtx = _cancelDialogContext;
+    _cancelDialogContext = null;
+    if (dialogCtx != null && dialogCtx.mounted) {
+      Navigator.of(dialogCtx).pop(false);
+    }
+  }
+
+  Future<void> _handleBackPressed() async {
+    if (!_isReRecommending) {
+      if (!_isBusy) Navigator.pop(context);
+      return;
+    }
+    if (_isCancelDialogOpen) return;
+    _isCancelDialogOpen = true;
+
+    try {
+      final confirmed = await showCancelAiLoadingDialog(
+        context,
+        onDialogContextChanged: (ctx) => _cancelDialogContext = ctx,
+      );
+      if (!mounted) return;
+
+      if (confirmed && _isReRecommending) {
+        _reRecommendRequestId++;
+        clearTouchBlock(context);
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.pop(context);
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('AI recommendation loading was cancelled.'),
+            ),
+          );
+      } else if (_isReRecommending) {
+        touchBlock(context, true);
+      }
+    } finally {
+      _isCancelDialogOpen = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -106,6 +158,7 @@ class _JobListScreenState extends State<JobListScreen> {
 
   @override
   void dispose() {
+    _reRecommendRequestId++;
     clearTouchBlock(context);
     _searchController.dispose();
     super.dispose();
@@ -300,6 +353,9 @@ class _JobListScreenState extends State<JobListScreen> {
   Future<void> _reRecommendJobs() async {
     if (_isBusy) return;
 
+    final requestId = ++_reRecommendRequestId;
+    final prevAncList = List<Announcement>.from(widget.ud.ancList);
+
     setState(() {
       _isReRecommending = true;
       _errorMessage = null;
@@ -310,15 +366,29 @@ class _JobListScreenState extends State<JobListScreen> {
       if (!await Network.isOnline()) {
         throw Network.offline;
       }
+      if (_isReRecommendCancelled(requestId)) return;
 
       final latestJobs = await JobRecommendationService.fetchAllJobsFromDb();
+      if (_isReRecommendCancelled(requestId)) return;
+
       final count = await JobRecommendationService.syncRecommendedJobs(
         widget.ud,
-        saveToDb: true,
+        saveToDb: false,
         cachedAllJobs: latestJobs,
       );
+      if (_isReRecommendCancelled(requestId)) {
+        widget.ud.ancList = prevAncList;
+        return;
+      }
 
-      if (!mounted) return;
+      final saved = await UserManager.save(widget.ud);
+      if (!saved) {
+        widget.ud.ancList = prevAncList;
+        throw Network.noResponse;
+      }
+      if (_isReRecommendCancelled(requestId)) return;
+
+      _dismissCancelDialogIfOpen();
       setState(() {
         _allJobs = latestJobs;
         _pendingInitialJob = null;
@@ -335,11 +405,15 @@ class _JobListScreenState extends State<JobListScreen> {
         ),
       );
     } on NetworkException catch (e) {
-      if (!mounted) return;
+      widget.ud.ancList = prevAncList;
+      if (_isReRecommendCancelled(requestId)) return;
+      _dismissCancelDialogIfOpen();
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
-      if (!mounted) return;
+      widget.ud.ancList = prevAncList;
+      if (_isReRecommendCancelled(requestId)) return;
+      _dismissCancelDialogIfOpen();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content:
@@ -347,9 +421,12 @@ class _JobListScreenState extends State<JobListScreen> {
         ),
       );
     } finally {
-      clearTouchBlock(context);
-      if (mounted) {
-        setState(() => _isReRecommending = false);
+      if (!_isReRecommendCancelled(requestId)) {
+        _dismissCancelDialogIfOpen();
+        clearTouchBlock(context);
+        if (mounted) {
+          setState(() => _isReRecommending = false);
+        }
       }
     }
   }
@@ -749,6 +826,11 @@ class _JobListScreenState extends State<JobListScreen> {
 
     return PopScope(
       canPop: !_isBusy,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _isReRecommending) {
+          _handleBackPressed();
+        }
+      },
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
@@ -765,7 +847,9 @@ class _JobListScreenState extends State<JobListScreen> {
           scrolledUnderElevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.black),
-            onPressed: _isBusy ? null : () => Navigator.pop(context),
+            onPressed: _isReRecommending
+                ? _handleBackPressed
+                : (_isBusy ? null : () => Navigator.pop(context)),
           ),
           actions: [
             IconButton(

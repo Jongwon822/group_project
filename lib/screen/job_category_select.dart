@@ -41,8 +41,74 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
     setState(() => target.add(job));
   }
 
+  // AI 사용 상태 변수 추가
+  int _saveRequestId = 0;
+  bool _isCancelDialogOpen = false;
+  BuildContext? _cancelDialogContext;
+
+  bool _isSaveCancelled(int requestId) =>
+      !mounted || requestId != _saveRequestId;
+
+  void _dismissCancelDialogIfOpen() {
+    final dialogCtx = _cancelDialogContext;
+    _cancelDialogContext = null;
+    if (dialogCtx != null && dialogCtx.mounted) {
+      Navigator.of(dialogCtx).pop(false);
+    }
+  }
+
+  Future<void> _handleBackPressed() async {
+    if (_saving) {
+      if (_isCancelDialogOpen) return;
+      _isCancelDialogOpen = true;
+
+      try {
+        final confirmed = await showCancelAiLoadingDialog(
+          context,
+          onDialogContextChanged: (ctx) => _cancelDialogContext = ctx,
+        );
+        if (!mounted) return;
+
+        if (confirmed && _saving) {
+          _saveRequestId++;
+          clearTouchBlock(context);
+          final messenger = ScaffoldMessenger.of(context);
+          if (Navigator.canPop(context)) {
+            Navigator.pop(context);
+          } else {
+            setState(() {
+              _saving = false;
+              pageCounter = 0;
+            });
+          }
+          messenger
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('AI recommendation loading was cancelled.'),
+              ),
+            );
+        } else if (_saving) {
+          touchBlock(context, true);
+        }
+      } finally {
+        _isCancelDialogOpen = false;
+      }
+      return;
+    }
+
+    if (pageCounter > 0) {
+      setState(() {
+        pageCounter = pageCounter - 1;
+      });
+    } else if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    }
+  }
+
   @override
   void dispose() {
+    _saveRequestId++;
     clearTouchBlock(context);
     super.dispose();
   }
@@ -50,6 +116,8 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
 // 마지막 페이지 '저장하기'
   Future<void> _finish() async {
     if (_saving) return;
+
+    final requestId = ++_saveRequestId;
 
     setState(() => _saving = true);
     touchBlock(context, true);
@@ -62,12 +130,14 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
 
     try {
       if (!await Network.isOnline()) {
+        if (_isSaveCancelled(requestId)) return;
         isOffline = true;
       } else {
+        if (_isSaveCancelled(requestId)) return;
+
         final prevSettings = widget.ud.userSettings;
         final prevAncList = List<Announcement>.from(widget.ud.ancList);
-        final prevCertList =
-        List<Certification>.from(widget.ud.certList); // [추가] 실패 롤백용 백업
+        final prevCertList = List<Certification>.from(widget.ud.certList);
 
         widget.ud.userSettings = widget.ud.userSettings.copyWith(
           firstSetting: false,
@@ -76,74 +146,102 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
           companies: _companies,
         );
 
-        // 최초 설정 완료 시 추천 공고 + 추천 자격증 병렬 AI 갱신
-        await Future.wait([
-              () async {
-            try {
-              jobCount = await JobRecommendationService.syncRecommendedJobs(
-                widget.ud,
-                saveToDb: false,
-              );
-            } on NetworkException catch (e) {
-              log('최초 설정 추천 공고 갱신 네트워크 오류: $e');
-              jobCount = null;
-              recommendError ??= e.message;
-            } catch (e) {
-              log('최초 설정 추천 공고 갱신 오류: $e');
-              jobCount = null;
-            }
-          }(),
-              () async {
-                try {
-                  certCount = await CertificationRecommendationService
-                      .syncRecommendedCertifications(
-                    widget.ud,
-                    saveToDb: false,
-                  );
-                } on NetworkException catch (e) {
-                  log('최초 설정 추천 자격증 갱신 네트워크 오류: $e');
-                  certCount = null;
-                  recommendError ??= e.message;
-                } catch (e) {
-                  log('최초 설정 추천 자격증 갱신 오류: $e');
-                  certCount = null;
-                }
+        try {
+          saved = await UserManager.save(widget.ud);
+        } on NetworkException catch (e) {
+          log('최초 설정 저장 네트워크 오류: $e');
+          saved = false;
+        } catch (e) {
+          log('최초 설정 저장 오류: $e');
+          saved = false;
+        }
 
-                await Future.delayed(const Duration(milliseconds: 500));
-
-                try {
-                  jobCount = await JobRecommendationService.syncRecommendedJobs(
-                    widget.ud,
-                    saveToDb: false,
-                  );
-                } on NetworkException catch (e) {
-                  log('최초 설정 추천 공고 갱신 네트워크 오류: $e');
-                  jobCount = null;
-                  recommendError ??= e.message;
-                } catch (e) {
-                  log('최초 설정 추천 공고 갱신 오류: $e');
-                  jobCount = null;
-                }
-          }(),
-        ]);
-        // --- [수정 끝] ---
-
-        saved = await UserManager.save(widget.ud);
+        if (_isSaveCancelled(requestId)) {
+          if (!saved) {
+            widget.ud.userSettings = prevSettings;
+          }
+          return;
+        }
 
         if (!saved) {
           widget.ud.userSettings = prevSettings;
-          widget.ud.ancList = prevAncList;
-          widget.ud.certList = prevCertList; // [추가] 저장 실패 시 추천 자격증 롤백
+        } else {
+          // 2단계: 추천 공고 + 추천 자격증 병렬 갱신 (실패해도 화면 이동 진행)
+          await Future.wait([
+                () async {
+              try {
+                jobCount = await JobRecommendationService.syncRecommendedJobs(
+                  widget.ud,
+                  saveToDb: false,
+                );
+              } on NetworkException catch (e) {
+                log('최초 설정 추천 공고 갱신 네트워크 오류: $e');
+                widget.ud.ancList = prevAncList;
+                jobCount = null;
+                recommendError ??= e.message;
+              } catch (e) {
+                log('최초 설정 추천 공고 갱신 오류: $e');
+                widget.ud.ancList = prevAncList;
+                jobCount = null;
+              }
+            }(),
+                () async {
+              try {
+                certCount = await CertificationRecommendationService
+                    .syncRecommendedCertifications(
+                  widget.ud,
+                  saveToDb: false,
+                );
+              } on NetworkException catch (e) {
+                log('최초 설정 추천 자격증 갱신 네트워크 오류: $e');
+                widget.ud.certList = prevCertList;
+                certCount = null;
+                recommendError ??= e.message;
+              } catch (e) {
+                log('최초 설정 추천 자격증 갱신 오류: $e');
+                widget.ud.certList = prevCertList;
+                certCount = null;
+              }
+            }(),
+          ]);
+
+          if (_isSaveCancelled(requestId)) {
+            widget.ud.ancList = prevAncList;
+            widget.ud.certList = prevCertList;
+            return;
+          }
+
+          if (jobCount != null || certCount != null) {
+            try {
+              final recSaved = await UserManager.save(widget.ud);
+              if (_isSaveCancelled(requestId)) return;
+              if (!recSaved) {
+                widget.ud.ancList = prevAncList;
+                widget.ud.certList = prevCertList;
+                jobCount = null;
+                certCount = null;
+              }
+            } catch (e) {
+              log('최초 설정 추천 결과 저장 오류: $e');
+              widget.ud.ancList = prevAncList;
+              widget.ud.certList = prevCertList;
+              jobCount = null;
+              certCount = null;
+            }
+          }
         }
       }
     } finally {
-      if (mounted) {
-        clearTouchBlock(context);
-        setState(() => _saving = false);
+      if (!_isSaveCancelled(requestId)) {
+        _dismissCancelDialogIfOpen();
+        if (mounted) {
+          clearTouchBlock(context);
+          setState(() => _saving = false);
+        }
       }
     }
 
-    if (!mounted) return;
+    if (_isSaveCancelled(requestId) || !mounted) return;
 
     if (isOffline) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -174,10 +272,10 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
       message =
       'Settings saved, and $certCount personalized ${certCount == 1 ? 'certification has' : 'certifications have'} been updated (job recommendations failed).';
     } else {
-      message = recommendError ??
-          'Settings saved, but an error occurred while updating recommendations.';
+      message = recommendError != null
+          ? 'Settings saved, but recommendations could not be updated ($recommendError).'
+          : 'Settings saved, but an error occurred while updating recommendations.';
     }
-
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
@@ -191,7 +289,10 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
     return PopScope(
       canPop: !_saving && pageCounter == 0,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && !_saving && pageCounter > 0) {
+        if (didPop) return;
+        if (_saving) {
+          _handleBackPressed();
+        } else if (pageCounter > 0) {
           setState(() {
             pageCounter = pageCounter - 1;
           });
@@ -199,6 +300,12 @@ class _JobCategoryScreenState extends State<JobCategoryScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          leading: (Navigator.canPop(context) || _saving)
+              ? IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            onPressed: _handleBackPressed,
+          )
+              : null,
           title: const Text(
             'Before We Start',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),

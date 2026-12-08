@@ -97,6 +97,58 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
     });
   }
 
+  // AI 사용 상태변수 추가
+  int _saveRequestId = 0;
+  bool _isCancelDialogOpen = false;
+  bool _settingsSavedInCurrentRun = false;
+  BuildContext? _cancelDialogContext;
+
+  bool _isSaveCancelled(int requestId) =>
+      !mounted || requestId != _saveRequestId;
+
+  void _dismissCancelDialogIfOpen() {
+    final dialogCtx = _cancelDialogContext;
+    _cancelDialogContext = null;
+    if (dialogCtx != null && dialogCtx.mounted) {
+      Navigator.of(dialogCtx).pop(false);
+    }
+  }
+
+  Future<void> _handleBackPressed() async {
+    if (!_saving) {
+      Navigator.pop(context);
+      return;
+    }
+    if (_isCancelDialogOpen) return;
+    _isCancelDialogOpen = true;
+
+    try {
+      final confirmed = await showCancelAiLoadingDialog(
+        context,
+        onDialogContextChanged: (ctx) => _cancelDialogContext = ctx,
+      );
+      if (!mounted) return;
+
+      if (confirmed && _saving) {
+        _saveRequestId++;
+        clearTouchBlock(context);
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.pop(context, _settingsSavedInCurrentRun);
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('AI recommendation loading was cancelled.'),
+            ),
+          );
+      } else if (_saving) {
+        touchBlock(context, true);
+      }
+    } finally {
+      _isCancelDialogOpen = false;
+    }
+  }
+
 
 
   @override
@@ -111,12 +163,16 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
 
   @override
   void dispose() {
+    _saveRequestId++;
     clearTouchBlock(context);
     super.dispose();
   }
 
   Future<void> _save() async {
     if (_saving) return;
+
+    final requestId = ++_saveRequestId;
+    _settingsSavedInCurrentRun = false;
 
     setState(() {
       _saving = true;
@@ -128,17 +184,19 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
 
     try {
       if (!await Network.isOnline()) {
+        if (_isSaveCancelled(requestId)) return;
         snackMessage = Network.offline.message;
       } else {
+        if (_isSaveCancelled(requestId)) return;
+
         final oldSettings = widget.ud.userSettings;
         final bool isInitialSetup = oldSettings.firstSetting;
 
-        // 1. 직군 또는 관심 기업이 실제로 변경되었는지 확인
         final newJobs = [..._humanitiesJobs, ..._scienceJobs];
         final bool isJobChanged =
-            !setEquals(oldSettings.jobs.toSet(), newJobs.toSet());
+        !setEquals(oldSettings.jobs.toSet(), newJobs.toSet());
         final bool isCompanyChanged =
-            !setEquals(oldSettings.companies.toSet(), _companies.toSet());
+        !setEquals(oldSettings.companies.toSet(), _companies.toSet());
 
         final bool shouldRefreshRecommendations =
             isInitialSetup || isJobChanged || isCompanyChanged;
@@ -150,13 +208,23 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
           companies: _companies,
         );
 
-        // 설정 Firestore에 저장
-        if (!await UserManager.save(widget.ud)) {
+        // 1. 설정 Firestore에 저장
+        final settingsSaved = await UserManager.save(widget.ud);
+        if (_isSaveCancelled(requestId)) {
+          if (!settingsSaved) {
+            widget.ud.userSettings = oldSettings;
+          }
+          return;
+        }
+
+        if (!settingsSaved) {
           widget.ud.userSettings = oldSettings;
           snackMessage =
-              'Could not save your settings. Please check your internet connection.';
+          'Could not save your settings. Please check your internet connection.';
         } else {
-          // 2. 직군 또는 관심 기업 변경 시 DB 전체 공고에서 AI 추천 후 덮어쓰기
+          _settingsSavedInCurrentRun = true;
+
+          // 2. 직군 또는 관심 기업 변경 시 AI 추천 갱신
           if (shouldRefreshRecommendations) {
             final prevAncList = List<Announcement>.from(widget.ud.ancList);
             final prevCertList = List<Certification>.from(widget.ud.certList);
@@ -174,9 +242,13 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
                   );
                 } on NetworkException catch (e) {
                   log('추천 공고 갱신 네트워크 오류: $e');
+                  widget.ud.ancList = prevAncList;
+                  jobCount = null;
                   networkError ??= e.message;
                 } catch (e) {
                   log('추천 공고 갱신 오류: $e');
+                  widget.ud.ancList = prevAncList;
+                  jobCount = null;
                 }
               }(),
                   () async {
@@ -188,15 +260,33 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
                   );
                 } on NetworkException catch (e) {
                   log('추천 자격증 갱신 네트워크 오류: $e');
+                  widget.ud.certList = prevCertList;
+                  certCount = null;
                   networkError ??= e.message;
                 } catch (e) {
                   log('추천 자격증 갱신 오류: $e');
+                  widget.ud.certList = prevCertList;
+                  certCount = null;
                 }
               }(),
             ]);
 
+            if (_isSaveCancelled(requestId)) {
+              widget.ud.ancList = prevAncList;
+              widget.ud.certList = prevCertList;
+              return;
+            }
+
             if (jobCount != null || certCount != null) {
-              final recSaved = await UserManager.save(widget.ud);
+              bool recSaved = false;
+              try {
+                recSaved = await UserManager.save(widget.ud);
+              } catch (e) {
+                log('추천 결과 저장 오류: $e');
+              }
+
+              if (_isSaveCancelled(requestId)) return;
+
               if (!recSaved) {
                 widget.ud.ancList = prevAncList;
                 widget.ud.certList = prevCertList;
@@ -213,9 +303,12 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
                 '$certCount certification recommendations available, but failed to update job recommendations.';
               }
             } else {
+              // 둘 다 시간 초과/오류로 실패 시 기존 추천 유지 + 설정값만 저장된 채 화면 이동
+              widget.ud.ancList = prevAncList;
+              widget.ud.certList = prevCertList;
               snackMessage = networkError != null
-                  ? "Settings saved, but couldn't refresh recommendations due to a network error ($networkError)."
-                  : 'Settings saved, but an error occurred while updating recommendations.';
+                  ? 'Settings saved, but failed to update recommendations ($networkError).'
+                  : 'Settings saved, but failed to update recommendations.';
             }
           }
 
@@ -223,13 +316,16 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
         }
       }
     } finally {
-      if (mounted) {
-        clearTouchBlock(context);
-        setState(() => _saving = false);
+      if (!_isSaveCancelled(requestId)) {
+        _dismissCancelDialogIfOpen();
+        if (mounted) {
+          clearTouchBlock(context);
+          setState(() => _saving = false);
+        }
       }
     }
 
-    if (!mounted) return;
+    if (_isSaveCancelled(requestId) || !mounted) return;
 
     if (snackMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -318,6 +414,11 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: !_saving,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _saving) {
+          _handleBackPressed();
+        }
+      },
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: Colors.white,
@@ -325,7 +426,7 @@ class _SettingEditScreenState extends State<SettingsEditScreen> {
           centerTitle: true,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_ios),
-            onPressed: _saving ? null : () => Navigator.pop(context),
+            onPressed: _handleBackPressed,
           ),
           title: const Text('Edit Settings',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),

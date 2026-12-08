@@ -39,9 +39,16 @@ enum ResumeSaveResult {
 
 class ResumeDatabase {
   // Firestore 연결 오류를 앱의 공통 네트워크 오류로 변환한다.
-  static Future<T> _runFirestore<T>(Future<T> Function() request) async {
+  static Future<T> _runFirestore<T>(
+      Future<T> Function() request, {
+        bool waitForCommit = false,
+      }) async {
     try {
-      return await Network.run(request);
+      if (!waitForCommit) return await Network.run(request);
+
+      // 자소서 저장은 Firestore가 트랜잭션 결과를 반환할 때까지 기다린다.
+      if (!await Network.isOnline()) throw Network.offline;
+      return await request();
     } on FirebaseException catch (e) {
       if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
         throw Network.noResponse;
@@ -62,8 +69,7 @@ class ResumeDatabase {
         .doc(resumeId);
   }
 
-  // 같은 제목의 자소서를 갱신하면 true, 새로 저장하면 false를 반환한다.
-  // 갱신은 true, 신규 저장은 false, 덮어쓰기 확인이 필요하면 null을 반환한다.
+  // 신규 저장, 기존 문서 교체, 교체 확인 필요 여부를 결과로 반환한다.
   static Future<ResumeSaveResult> saveResumeToFirestore({
     required String userId,
     required String title,
@@ -133,7 +139,7 @@ class ResumeDatabase {
       );
 
       return ResumeSaveResult.created;
-    }));
+    }), waitForCommit: true);
   }
 
   // 사용자의 자소서 목록을 최초 저장 시각 기준으로 최신순 조회한다.
